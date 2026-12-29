@@ -7,6 +7,22 @@ zenden zie je in de webinterface.
 > **Alleen voor een testopstelling.** Verbind de app nooit met het netwerk van een echte boot. De
 > gegevens zijn verzonnen en lijken echt, ook voor een stuurautomaat.
 
+## Zoals aan boord
+
+Aan boord loopt alle NMEA 2000-data via één wifi-gateway, in beide richtingen. Zo bootst de app dat na:
+
+```
+gesimuleerde apparaten ── NMEA 2000 ── YDWG-02 (poort 1457) ── wifi ─┬─ Signal K
+                                                                     └─ Home Assistant op de boot
+```
+
+1. Kies in het **Overzicht** de uitrusting *Voorbeeldboot*.
+2. Verbind beide servers met poort 1457, zoals hieronder.
+3. Laat de poorten 60002 en 8881 uit; zo staan ze standaard.
+
+Wat een server zendt, komt op het gesimuleerde netwerk en bij de andere server. De zender krijgt het
+terug met een `T`, net als bij de echte gateway.
+
 ## Je servers verbinden
 
 Gebruik als adres dat van Home Assistant thuis. Elke server kiest één van deze ingangen:
@@ -14,8 +30,8 @@ Gebruik als adres dat van Home Assistant thuis. Elke server kiest één van deze
 | Poort | Formaat | Voor |
 | --- | --- | --- |
 | 1457 TCP | Yacht Devices RAW | Signal K en Home Assistant (`text`), aanbevolen |
-| 60002 TCP | Actisense N2K ASCII | Signal K of Home Assistant (`text`) |
-| 8881 TCP | EBYTE CAN | Home Assistant (`ebyte`), als er aan boord een EBYTE zit |
+| 60002 TCP (standaard uit) | Actisense N2K ASCII | Signal K of Home Assistant (`text`) |
+| 8881 TCP (standaard uit) | EBYTE CAN | Home Assistant (`ebyte`), als er aan boord een EBYTE zit |
 | 1457 UDP | Yacht Devices RAW | alleen als TCP niet kan; vul de UDP-doelen in |
 
 **Signal K:** maak bij de dataverbindingen een NMEA 2000-verbinding met een Yacht Devices
@@ -28,7 +44,7 @@ ontvangt alleen; zenden test je met Signal K.
 **Net als aan boord met een YDWG-02:** zet op de echte gateway een server op TCP, dataprotocol RAW,
 poort 1457 en richting **Both**. Standaard zendt hij NMEA 0183 op poort 1456. Daarna verschilt tussen
 thuis en aan boord alleen het adres. De echte gateway laat per server hooguit drie TCP-verbindingen
-toe, de simulator tien.
+toe, en de simulator op poort 1457 ook.
 
 Onder **Verbindingen** zie je meteen of een server verbonden is, en of er berichten gemist zijn.
 Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.

@@ -31,7 +31,7 @@ naar internet.
 | Onderdeel | Stand op 2026-12-30 |
 | --- | --- |
 | Versie | 0.2.0 |
-| Tests | 185 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Tests | 187 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; **nog niet getest** op een apparaat met Home Assistant |
 | Echte Signal K en Home Assistant | **nog niet getest** |

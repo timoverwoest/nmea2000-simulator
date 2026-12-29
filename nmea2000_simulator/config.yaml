@@ -15,8 +15,9 @@ panel_icon: "mdi:sail-boat"
 panel_title: "NMEA 2000"
 ports:
   1457/tcp: 1457
-  60002/tcp: 60002
-  8881/tcp: 8881
+  # Off by default: a YDWG-02 does not have these formats.
+  60002/tcp: null
+  8881/tcp: null
   1457/udp: 1457
 options:
   log_level: "info"

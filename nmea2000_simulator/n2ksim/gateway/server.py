@@ -19,6 +19,8 @@ from .formats import StreamDecoder, WireFormat, YachtDevicesRaw
 _LOGGER = logging.getLogger(__name__)
 
 MAX_CLIENTS = 10
+# The manual of the YDWG-02: three TCP connections for each of its servers.
+YDWG_MAX_CLIENTS = 3
 _QUEUE_SIZE = 2000
 _READ_SIZE = 4096
 _WRITE_TIMEOUT = 15
@@ -66,6 +68,7 @@ class TcpGateway:
         packet_type: PacketTypeLookup,
         host: str = "0.0.0.0",  # noqa: S104 -- the purpose is to serve the network
         on_connect: Callable[[], None] | None = None,
+        max_clients: int = MAX_CLIENTS,
     ) -> None:
         """Initialize without opening the port."""
         self._bus = bus
@@ -74,6 +77,7 @@ class TcpGateway:
         self.port = port
         self._packet_type = packet_type
         self._on_connect = on_connect
+        self._max_clients = max_clients
         self._server: asyncio.Server | None = None
         self._clients: dict[str, Client] = {}
         self._tasks: set[asyncio.Task[None]] = set()
@@ -135,7 +139,7 @@ class TcpGateway:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         peer = writer.get_extra_info("peername") or ("unknown", 0)
-        if len(self._clients) >= MAX_CLIENTS:
+        if len(self._clients) >= self._max_clients:
             _LOGGER.warning("Refused a client on port %d: too many", self.port)
             writer.close()
             return

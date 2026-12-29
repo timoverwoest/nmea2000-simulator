@@ -32,7 +32,7 @@ internet.
 | Part | Status on 2026-12-30 |
 | --- | --- |
 | Version | 0.2.0 |
-| Tests | 185 passed on macOS and in the CI, including real TCP and UDP connections |
+| Tests | 187 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; **not tested yet** on a Home Assistant device |
 | Real Signal K and Home Assistant | **not tested yet** |

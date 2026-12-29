@@ -188,6 +188,37 @@ async def test_message_of_one_server_reaches_the_others(application, database):
     two.close()
 
 
+async def test_two_servers_share_the_wifi_gateway(application):
+    application.simulator.control({"running": False})
+    one_reader, one = await _connect(application, 0)
+    two_reader, two = await _connect(application, 0)
+    async with asyncio.timeout(5):
+        while len(application.gateways[0].clients) < 2:
+            await asyncio.sleep(0.01)
+        for writer, sender, other in (
+            (one, one_reader, two_reader),
+            (two, two_reader, one_reader),
+        ):
+            writer.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n")
+            assert (await sender.readline())[12:].startswith(b" T 09F8017F 50 C3")
+            assert (await other.readline())[12:].startswith(b" R 09F8017F 50 C3")
+    one.close()
+    two.close()
+
+
+async def test_wifi_gateway_refuses_a_fourth_connection(application):
+    application.simulator.control({"running": False})
+    writers = [(await _connect(application, 0))[1] for _ in range(3)]
+    async with asyncio.timeout(5):
+        while len(application.gateways[0].clients) < 3:
+            await asyncio.sleep(0.01)
+        reader, fourth = await _connect(application, 0)
+        assert await reader.read() == b""
+    assert len(application.gateways[0].clients) == 3
+    for writer in (*writers, fourth):
+        writer.close()
+
+
 async def test_slow_client_does_not_hold_up_the_bus(application):
     _, writer = await _connect(application, 0)
     gateway = application.gateways[0]

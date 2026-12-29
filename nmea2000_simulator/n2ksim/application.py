@@ -11,7 +11,7 @@ from pathlib import Path
 from .bus import Bus
 from .config import Options
 from .gateway.formats import ActisenseAscii, Ebyte, YachtDevicesRaw
-from .gateway.server import TcpGateway, UdpGateway
+from .gateway.server import MAX_CLIENTS, YDWG_MAX_CLIENTS, TcpGateway, UdpGateway
 from .monitor import Monitor
 from .protocol.codec import Codec
 from .protocol.database import PgnDatabase
@@ -64,11 +64,12 @@ class Application:
                 packet_type,
                 host,
                 on_connect=self._announce,
+                max_clients=max_clients,
             )
-            for wire_format, port in (
-                (YachtDevicesRaw(), self.ports.ydwg),
-                (ActisenseAscii(), self.ports.ascii),
-                (Ebyte(), self.ports.ebyte),
+            for wire_format, port, max_clients in (
+                (YachtDevicesRaw(), self.ports.ydwg, YDWG_MAX_CLIENTS),
+                (ActisenseAscii(), self.ports.ascii, MAX_CLIENTS),
+                (Ebyte(), self.ports.ebyte, MAX_CLIENTS),
             )
         ]
         self.udp = UdpGateway(

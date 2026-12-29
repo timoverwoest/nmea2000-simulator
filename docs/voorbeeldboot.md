@@ -109,7 +109,7 @@ van de YDWG-02 met dataprotocol RAW. Volgens de handleiding (firmware 1.71, maar
 - een regel per frame, met tijd, richting en CAN-id; een eigen bericht komt terug met `T`;
 - hij kent alleen RAW en NMEA 0183, dus geen EBYTE en geen N2K ASCII;
 - standaard staat alleen server 1 aan: NMEA 0183 op TCP-poort 1456. RAW stel je zelf in;
-- hooguit drie TCP-verbindingen per server. De simulator laat er tien toe;
+- hooguit drie TCP-verbindingen per server; poort 1457 van de simulator ook;
 - hij is zelf ook een apparaat op het netwerk en zendt 59392, 60928, 126464 en 126996.
 
 De simulator zendt geen NMEA 0183.
