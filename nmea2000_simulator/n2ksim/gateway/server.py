@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 import contextlib
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 import logging
 import socket
 import time
@@ -14,13 +14,13 @@ from typing import Any, override
 from ..bus import Bus, BusEvent
 from ..protocol.message import Message
 from ..protocol.transport import PacketTypeLookup
-from .formats import StreamDecoder, WireFormat, YachtDevicesRaw
+from .formats import StreamDecoder, WireFormat
+from .settings import Direction, GatewayError, Protocol, ServerSettings, UdpSettings
+
+type FormatFactory = Callable[[Protocol], WireFormat]
 
 _LOGGER = logging.getLogger(__name__)
 
-MAX_CLIENTS = 10
-# The manual of the YDWG-02: three TCP connections for each of its servers.
-YDWG_MAX_CLIENTS = 3
 _QUEUE_SIZE = 2000
 _READ_SIZE = 4096
 _WRITE_TIMEOUT = 15
@@ -63,25 +63,29 @@ class TcpGateway:
     def __init__(
         self,
         bus: Bus,
-        wire_format: WireFormat,
+        number: int,
         port: int,
+        settings: ServerSettings,
+        create_format: FormatFactory,
         packet_type: PacketTypeLookup,
-        host: str = "0.0.0.0",  # noqa: S104 -- the purpose is to serve the network
+        host: str,
         on_connect: Callable[[], None] | None = None,
-        max_clients: int = MAX_CLIENTS,
     ) -> None:
         """Initialize without opening the port."""
         self._bus = bus
-        self._format = wire_format
+        self._name = f"server{number}"
+        self.number = number
+        self.settings = settings
+        self._create_format = create_format
+        self._format = create_format(settings.protocol)
         self._host = host
         self.port = port
         self._packet_type = packet_type
         self._on_connect = on_connect
-        self._max_clients = max_clients
         self._server: asyncio.Server | None = None
         self._clients: dict[str, Client] = {}
         self._tasks: set[asyncio.Task[None]] = set()
-        self._number = 0
+        self._count = 0
         bus.subscribe(self._forward)
 
     @property
@@ -89,13 +93,45 @@ class TcpGateway:
         """Return the connected clients."""
         return list(self._clients.values())
 
-    @property
-    def format_name(self) -> str:
-        """Return the name of the format on this port."""
-        return self._format.name
+    def summary(self) -> dict[str, Any]:
+        """Return what the web interface shows about the server."""
+        return {
+            **self.settings.as_dict(),
+            "number": self.number,
+            "port": self.port,
+            "open": self._server is not None,
+            "clients": [client.summary() for client in self._clients.values()],
+        }
+
+    def restore(self, settings: Mapping[str, Any]) -> None:
+        """Take over saved settings before the start."""
+        self._use(self.settings.changed(settings))
+
+    async def apply(self, settings: ServerSettings) -> None:
+        """Change the settings; a new format needs new connections."""
+        if settings == self.settings:
+            return
+        only_limit = settings == replace(
+            self.settings, max_clients=settings.max_clients
+        )
+        if only_limit:
+            self.settings = settings
+            return
+        await self.stop()
+        self._use(settings)
+        try:
+            await self.start()
+        except OSError as err:
+            raise GatewayError(f"Port {self.port} can not be opened") from err
+
+    def _use(self, settings: ServerSettings) -> None:
+        self.settings = settings
+        self._format = self._create_format(settings.protocol)
 
     async def start(self) -> None:
-        """Open the port."""
+        """Open the port, when the server is switched on."""
+        if not self.settings.enabled:
+            return
         self._server = await asyncio.start_server(self._accept, self._host, self.port)
         self.port = self._server.sockets[0].getsockname()[1]
         _LOGGER.info("Listening on TCP port %d (%s)", self.port, self._format.name)
@@ -104,12 +140,13 @@ class TcpGateway:
         """Close the port and all connections."""
         if self._server is not None:
             self._server.close()
+            self._server = None
         for task in list(self._tasks):
             task.cancel()
         await asyncio.gather(*self._tasks, return_exceptions=True)
 
     def _forward(self, event: BusEvent) -> None:
-        if not self._clients:
+        if not self._clients or self.settings.direction is Direction.RECEIVE:
             return
         data: bytes | None = None
         for client in self._clients.values():
@@ -123,6 +160,8 @@ class TcpGateway:
 
     @staticmethod
     def _enqueue(client: Client, data: bytes) -> None:
+        if not data:
+            return
         # A slow client must not slow down the bus: it misses messages, as it
         # would behind a real gateway.
         if client.queue.full():
@@ -139,13 +178,17 @@ class TcpGateway:
             self._tasks.add(task)
             task.add_done_callback(self._tasks.discard)
         peer = writer.get_extra_info("peername") or ("unknown", 0)
-        if len(self._clients) >= self._max_clients:
+        if self._server is None:
+            # The connection came in while the port was closing.
+            writer.close()
+            return
+        if len(self._clients) >= self.settings.max_clients:
             _LOGGER.warning("Refused a client on port %d: too many", self.port)
             writer.close()
             return
-        self._number += 1
+        self._count += 1
         client = Client(
-            f"{self._format.name}-{self._number}",
+            f"{self._name}-{self._count}",
             str(peer[0]),
             self._format.name,
             self._format.decoder(self._packet_type),
@@ -178,6 +221,8 @@ class TcpGateway:
         # A failed write ends the connection as well.
         sender.add_done_callback(lambda _: reader.feed_eof())
         while data := await reader.read(_READ_SIZE):
+            if self.settings.direction is Direction.TRANSMIT:
+                continue
             for message in client.decoder.feed(data):
                 client.received += 1
                 self._bus.publish(message, client.id)
@@ -202,17 +247,19 @@ class UdpGateway(asyncio.DatagramProtocol):
         self,
         bus: Bus,
         port: int,
-        targets: list[tuple[str, int]],
+        settings: UdpSettings,
+        create_format: FormatFactory,
         packet_type: PacketTypeLookup,
-        host: str = "0.0.0.0",  # noqa: S104 -- the purpose is to serve the network
+        host: str,
     ) -> None:
         """Initialize without opening the port."""
         self._bus = bus
         self._host = host
         self.port = port
-        self._targets = targets
+        self.settings = settings
+        self._create_format = create_format
         self._packet_type = packet_type
-        self._format = YachtDevicesRaw()
+        self._format = create_format(settings.protocol)
         self._decoder = self._format.decoder(packet_type)
         self._addresses: list[tuple[str, int]] = []
         self._transport: asyncio.DatagramTransport | None = None
@@ -221,8 +268,30 @@ class UdpGateway(asyncio.DatagramProtocol):
         self.received = 0
         bus.subscribe(self._forward)
 
+    def restore(self, settings: Mapping[str, Any]) -> None:
+        """Take over saved settings before the start."""
+        self._use(self.settings.changed(settings))
+
+    async def apply(self, settings: UdpSettings) -> None:
+        """Change the settings."""
+        if settings == self.settings:
+            return
+        await self.stop()
+        self._use(settings)
+        try:
+            await self.start()
+        except OSError as err:
+            raise GatewayError(f"Port {self.port} can not be opened") from err
+
+    def _use(self, settings: UdpSettings) -> None:
+        self.settings = settings
+        self._format = self._create_format(settings.protocol)
+        self._decoder = self._format.decoder(self._packet_type)
+
     async def start(self) -> None:
-        """Open the port and look up the targets."""
+        """Open the port and look up the targets, when UDP is switched on."""
+        if not self.settings.enabled:
+            return
         loop = asyncio.get_running_loop()
         transport, _ = await loop.create_datagram_endpoint(
             lambda: self, local_addr=(self._host, self.port)
@@ -231,7 +300,9 @@ class UdpGateway(asyncio.DatagramProtocol):
         self.port = transport.get_extra_info("sockname")[1]
         self._resolver = asyncio.create_task(self._resolve())
         _LOGGER.info(
-            "Listening on UDP port %d, %d target(s)", self.port, len(self._targets)
+            "Listening on UDP port %d, %d target(s)",
+            self.port,
+            len(self.settings.targets),
         )
 
     async def stop(self) -> None:
@@ -239,15 +310,20 @@ class UdpGateway(asyncio.DatagramProtocol):
         if self._resolver is not None:
             self._resolver.cancel()
             await asyncio.gather(self._resolver, return_exceptions=True)
+            self._resolver = None
+        self._addresses = []
         if self._transport is not None:
             self._transport.close()
+            self._transport = None
+            # The port is only free after the event loop has closed the socket.
+            await asyncio.sleep(0)
 
     async def _resolve(self) -> None:
         """Keep the addresses of the targets up to date."""
         loop = asyncio.get_running_loop()
-        while self._targets:
+        while self.settings.targets:
             addresses = []
-            for host, port in self._targets:
+            for host, port in self.settings.targets:
                 try:
                     found = await loop.getaddrinfo(
                         host, port, family=socket.AF_INET, type=socket.SOCK_DGRAM
@@ -262,9 +338,13 @@ class UdpGateway(asyncio.DatagramProtocol):
     def _forward(self, event: BusEvent) -> None:
         if self._transport is None or not self._addresses:
             return
+        if self.settings.direction is Direction.RECEIVE:
+            return
         sender = event.origin.removeprefix(f"{self.ORIGIN}-")
         # All frames of one message go into one datagram, like canboatjs does.
         data = self._format.encode(event)
+        if not data:
+            return
         for address in self._addresses:
             if address[0] != sender:
                 self._transport.sendto(data, address)
@@ -273,6 +353,8 @@ class UdpGateway(asyncio.DatagramProtocol):
     @override
     def datagram_received(self, data: bytes, addr: tuple[Any, ...]) -> None:
         """Process a datagram; the last line may lack a line end."""
+        if self.settings.direction is Direction.TRANSMIT:
+            return
         messages: list[Message] = self._decoder.feed(data + b"\n")
         for message in messages:
             self.received += 1
@@ -286,8 +368,9 @@ class UdpGateway(asyncio.DatagramProtocol):
     def summary(self) -> dict[str, Any]:
         """Return what the web interface shows about UDP."""
         return {
+            **self.settings.as_dict(),
             "port": self.port,
-            "targets": len(self._targets),
+            "open": self._transport is not None,
             "sent": self.sent,
             "received": self.received,
             "errors": self._decoder.errors,

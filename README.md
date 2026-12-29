@@ -11,7 +11,11 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
 - **Two sets of equipment**: everything, or an example boat with real models of Airmar, Garmin,
   B&G, and Yacht Devices.
 - **Real network behavior**: the devices claim an address and answer requests.
-- **Web interface** in Home Assistant, in English and Dutch.
+- **A Wi-Fi gateway as on board**: three servers like those of a Yacht Devices YDWG-02, with NMEA 0183
+  for apps on a phone or tablet and RAW for Signal K and Home Assistant.
+- **Web interface** in Home Assistant, in English and Dutch, with all settings.
+
+![Diagram: a simulated boat, a gateway with three servers, and the connected apps and servers](docs/images/setup-en.svg)
 
 **For a test setup only. Never connect it to a real boat.**
 
@@ -27,12 +31,22 @@ Home Assistant builds the image on your device. The first installation takes a f
 The gateway ports have no password, because these protocols do not have one. Never open them to the
 internet.
 
+## Web interface
+
+Under **Overview**, you choose the equipment and steer the boat:
+
+![The overview, with the controls, the traffic, and the values of the boat](docs/images/overview-en.png)
+
+Under **Connections**, you set up the gateway. **As on board** restores the default:
+
+![The settings of the three servers and of UDP](docs/images/connections-en.png)
+
 ## Status
 
 | Part | Status on 2026-12-30 |
 | --- | --- |
 | Version | 0.2.0 |
-| Tests | 187 passed on macOS and in the CI, including real TCP and UDP connections |
+| Tests | 209 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; **not tested yet** on a Home Assistant device |
 | Real Signal K and Home Assistant | **not tested yet** |

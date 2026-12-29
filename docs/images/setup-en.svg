@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 940 340" role="img" aria-labelledby="title">
+<title id="title">All data passes one Wi-Fi gateway, as on board</title>
+<style>text{font:14px system-ui,sans-serif;text-anchor:middle;fill:#1b1b1b}.title{font-size:18px;font-weight:600}.strong{font-weight:600}.small{font-size:12px;fill:#5c5c5c}.page{fill:#fff;stroke:#d9d9d9}.app{fill:#f5f5f5;stroke:#bdbdbd}.boat{fill:#e3f2fd;stroke:#0077a8}.gateway{fill:#fff;stroke:#0077a8}.server{fill:#e3f2fd;stroke:#0077a8}.off{fill:#fff;stroke:#bdbdbd;stroke-dasharray:5 4}.client{fill:#e8f5e9;stroke:#2e7d32}.line{stroke:#1b1b1b;stroke-width:1.5}</style>
+<defs><marker id="head" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>
+<rect x="1" y="1" width="938" height="338" rx="10" class="page"/>
+<text x="470" y="36" class="title">All data passes one Wi-Fi gateway, as on board</text>
+<rect x="20" y="60" width="570" height="250" rx="10" class="app"/>
+<text x="305" y="296" class="small">This app, on Home Assistant at home</text>
+<rect x="40" y="110" width="190" height="130" rx="10" class="boat"/>
+<text x="135" y="160" class="strong">Simulated boat</text>
+<text x="135" y="184" class="small">wind, log, depth, compass,</text>
+<text x="135" y="202" class="small">rudder, GPS</text>
+<line x1="238" y1="175" x2="312" y2="175" class="line" marker-start="url(#head)" marker-end="url(#head)"/>
+<text x="275" y="163" class="small">NMEA 2000</text>
+<rect x="320" y="80" width="250" height="190" rx="10" class="gateway"/>
+<text x="445" y="106" class="strong">Gateway, like a YDWG-02</text>
+<rect x="340" y="120" width="210" height="38" rx="10" class="server"/>
+<text x="445" y="144" class="text">Server 1: NMEA 0183</text>
+<rect x="340" y="167" width="210" height="38" rx="10" class="server"/>
+<text x="445" y="191" class="text">Server 2: RAW</text>
+<rect x="340" y="214" width="210" height="38" rx="10" class="off"/>
+<text x="445" y="238" class="text">Server 3: off</text>
+<rect x="700" y="80" width="220" height="50" rx="10" class="client"/>
+<text x="810" y="110" class="text">Apps on phone or tablet</text>
+<rect x="700" y="155" width="220" height="50" rx="10" class="client"/>
+<text x="810" y="185" class="text">Signal K</text>
+<rect x="700" y="230" width="220" height="50" rx="10" class="client"/>
+<text x="810" y="260" class="text">Home Assistant (boat)</text>
+<line x1="554" y1="139" x2="692" y2="105" class="line" marker-end="url(#head)"/>
+<line x1="558" y1="186" x2="692" y2="180" class="line" marker-start="url(#head)" marker-end="url(#head)"/>
+<line x1="558" y1="186" x2="692" y2="255" class="line" marker-end="url(#head)"/>
+<text x="640" y="160" class="small">Wi-Fi</text>
+</svg>

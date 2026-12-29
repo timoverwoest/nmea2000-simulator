@@ -9,42 +9,58 @@ zenden zie je in de webinterface.
 
 ## Zoals aan boord
 
-Aan boord loopt alle NMEA 2000-data via één wifi-gateway, in beide richtingen. Zo bootst de app dat na:
+Aan boord loopt alle NMEA 2000-data via één wifi-gateway. De app bootst er een na met drie servers,
+zoals de Yacht Devices YDWG-02:
 
 ```
-gesimuleerde apparaten ── NMEA 2000 ── YDWG-02 (poort 1457) ── wifi ─┬─ Signal K
-                                                                     └─ Home Assistant op de boot
+gesimuleerde boot
+   │ NMEA 2000
+gateway
+   ├─ server 1, poort 1456, NMEA 0183 ── apps op telefoon of tablet
+   ├─ server 2, poort 1457, RAW ──────── Signal K en Home Assistant op de boot
+   └─ server 3, poort 1458, uit
 ```
 
 1. Kies in het **Overzicht** de uitrusting *Voorbeeldboot*.
-2. Verbind beide servers met poort 1457, zoals hieronder.
-3. Laat de poorten 60002 en 8881 uit; zo staan ze standaard.
+2. Kies bij **Verbindingen** de knop **Zoals aan boord**. Na de installatie staat het al zo.
+3. Verbind je servers en apps, zoals hieronder.
 
-Wat een server zendt, komt op het gesimuleerde netwerk en bij de andere server. De zender krijgt het
-terug met een `T`, net als bij de echte gateway.
+Wat een server via RAW zendt, komt op het gesimuleerde netwerk en bij de andere servers. De zender
+krijgt het terug met een `T`, net als bij de echte gateway.
 
-## Je servers verbinden
+## Je servers en apps verbinden
 
-Gebruik als adres dat van Home Assistant thuis. Elke server kiest één van deze ingangen:
+Gebruik als adres dat van Home Assistant thuis.
 
-| Poort | Formaat | Voor |
+| Wat | Instelling | Poort |
 | --- | --- | --- |
-| 1457 TCP | Yacht Devices RAW | Signal K en Home Assistant (`text`), aanbevolen |
-| 60002 TCP (standaard uit) | Actisense N2K ASCII | Signal K of Home Assistant (`text`) |
-| 8881 TCP (standaard uit) | EBYTE CAN | Home Assistant (`ebyte`), als er aan boord een EBYTE zit |
-| 1457 UDP | Yacht Devices RAW | alleen als TCP niet kan; vul de UDP-doelen in |
+| Signal K | NMEA 2000, Yacht Devices YDWG-02 (RAW), via TCP | 1457 |
+| Home Assistant op de boot | integratie `nmea2000` (tomer-w/ha-nmea2000), type `text` | 1457 |
+| Apps op telefoon of tablet | NMEA 0183 via TCP | 1456 |
 
-**Signal K:** maak bij de dataverbindingen een NMEA 2000-verbinding met een Yacht Devices
-YDWG-02 (RAW) via TCP, met het adres van Home Assistant en poort 1457.
+De integratie voor Home Assistant herkent het formaat zelf. Ze ontvangt alleen; zenden test je met
+Signal K.
 
-**Home Assistant op de boot:** gebruik de integratie `nmea2000` (tomer-w/ha-nmea2000) met type
-`text`, het adres van Home Assistant thuis en poort 1457. De integratie herkent het formaat zelf. Ze
-ontvangt alleen; zenden test je met Signal K.
+**De echte YDWG-02:** laat server 1 op NMEA 0183 staan, dan blijven je apps werken. Zet server 2 aan
+met TCP, RAW, poort 1457 en richting **Both**. Daarna verschilt tussen thuis en aan boord alleen het
+adres.
 
-**Net als aan boord met een YDWG-02:** zet op de echte gateway een server op TCP, dataprotocol RAW,
-poort 1457 en richting **Both**. Standaard zendt hij NMEA 0183 op poort 1456. Daarna verschilt tussen
-thuis en aan boord alleen het adres. De echte gateway laat per server hooguit drie TCP-verbindingen
-toe, en de simulator op poort 1457 ook.
+## De gateway instellen
+
+Bij **Verbindingen** stel je elke server in. Een wijziging geldt meteen en verbreekt de verbindingen
+van die server.
+
+- **Aan:** opent of sluit de poort.
+- **Formaat:** Yacht Devices RAW, NMEA 0183, Actisense N2K ASCII of EBYTE CAN. De laatste twee kent
+  een YDWG-02 niet; ze zijn er voor andere gateways.
+- **Richting:** beide, alleen naar de server of app, of alleen ervandaan.
+- **Maximaal aantal verbindingen:** 1 tot 10. Een YDWG-02 laat er drie per server toe.
+- **UDP:** zendt naar de doelen die je invult, als `host:poort` met een komma ertussen. Ontvangen gaat
+  via UDP-poort 1457.
+
+**NMEA 0183** gaat alleen naar de app toe. Een route of stuuropdracht van een app komt dus niet op het
+gesimuleerde netwerk. De app maakt RMC, GGA, GLL, VTG, ZDA, HDG, HDM, HDT, ROT, RSA, VHW, DPT, DBT, VLW,
+MWV, MWD en MTW, hooguit eenmaal per seconde. AIS en motorgegevens zitten er niet bij.
 
 Onder **Verbindingen** zie je meteen of een server verbonden is, en of er berichten gemist zijn.
 Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
@@ -62,14 +78,13 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
   Onderaan zend je je eigen bytes.
 - **Ontvangen:** wat de servers zenden, met alle velden ontleed. Als laatste waarde per PGN of als
   logboek.
-- **Verbindingen:** de verbonden servers, de poorten en de gesimuleerde apparaten.
+- **Verbindingen:** de gateway instellen, de verbonden servers en apps, en de gesimuleerde apparaten.
 
 Instellingen blijven bewaard na een herstart. De positie van de boot begint dan opnieuw.
 
 ## Configuratie
 
 - **Logniveau:** hoeveel details het logboek toont.
-- **UDP-doelen:** servers die de gegevens via UDP krijgen, als `host:poort`. Leeg bij TCP.
 - **Netwerk:** de poorten op Home Assistant. Is een poort bezet, kies dan een andere, en gebruik
   die ook in je server.
 
@@ -84,6 +99,6 @@ webinterface is alleen via Home Assistant te openen.
 | Verschijnsel | Oorzaak |
 | --- | --- |
 | Server verbindt niet | De app is gestopt, of adres of poort klopt niet. Zie het logboek van de app. |
-| Verbonden, maar geen gegevens | De simulatie is gepauzeerd, of het formaat past niet bij de poort. |
+| Verbonden, maar geen gegevens | De simulatie is gepauzeerd, of het formaat of de richting van de server past niet. |
 | Teller "Gemist" loopt op | De server of de wifi is te traag. Zet PGN's uit of verhoog de intervallen. |
 | Teller "Fouten" loopt op | De server zendt een ander formaat dan bij de poort hoort. |

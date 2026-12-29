@@ -13,7 +13,7 @@ from aiohttp import WSCloseCode, web
 
 from .. import __version__
 from ..bus import Bus
-from ..gateway.server import TcpGateway, UdpGateway
+from ..gateway.manager import GatewayManager
 from ..monitor import Monitor
 from ..protocol.codec import Codec
 from ..protocol.database import FieldDef, PgnDatabase, PgnDef
@@ -61,8 +61,7 @@ class WebServer:
         bus: Bus,
         simulator: Simulator,
         monitor: Monitor,
-        gateways: list[TcpGateway],
-        udp: UdpGateway,
+        gateway: GatewayManager,
         store: Store,
         allowed: frozenset[str] = frozenset({INGRESS_ADDRESS}),
     ) -> None:
@@ -72,8 +71,7 @@ class WebServer:
         self._bus = bus
         self._simulator = simulator
         self._monitor = monitor
-        self._gateways = gateways
-        self._udp = udp
+        self._gateway = gateway
         self._store = store
         self._allowed = allowed
         self._sockets: set[web.WebSocketResponse] = set()
@@ -92,6 +90,9 @@ class WebServer:
                 web.patch("/api/catalog/{key}", self._change_entry),
                 web.post("/api/catalog/{key}/send", self._send_entry),
                 web.patch("/api/controls", self._change_controls),
+                web.patch("/api/gateway/servers/{number}", self._change_server),
+                web.patch("/api/gateway/udp", self._change_udp),
+                web.post("/api/gateway/reset", self._reset_gateway),
                 web.post("/api/raw", self._send_raw),
                 web.get("/api/streams", self._streams),
                 web.delete("/api/streams", self._clear_streams),
@@ -201,15 +202,7 @@ class WebServer:
             },
             "traffic": self._monitor.statistics(),
             "enabled": sum(entry.enabled for entry in self._simulator.catalog),
-            "gateways": [
-                {
-                    "port": gateway.port,
-                    "format": gateway.format_name,
-                    "clients": [client.summary() for client in gateway.clients],
-                }
-                for gateway in self._gateways
-            ],
-            "udp": self._udp.summary(),
+            "gateway": self._gateway.summary(),
             "devices": [
                 {
                     "model": device.model,
@@ -328,6 +321,25 @@ class WebServer:
         self._simulator.control(await _body(request))
         self._store.schedule()
         return web.json_response(self._simulator.controls())
+
+    async def _change_server(self, request: web.Request) -> web.Response:
+        number = request.match_info["number"]
+        if number not in {str(server.number) for server in self._gateway.servers}:
+            raise web.HTTPNotFound(text="Unknown server")
+        await self._gateway.change_server(int(number), await _body(request))
+        return self._gateway_changed()
+
+    async def _change_udp(self, request: web.Request) -> web.Response:
+        await self._gateway.change_udp(await _body(request))
+        return self._gateway_changed()
+
+    async def _reset_gateway(self, _request: web.Request) -> web.Response:
+        await self._gateway.reset()
+        return self._gateway_changed()
+
+    def _gateway_changed(self) -> web.Response:
+        self._store.schedule()
+        return web.json_response(self._gateway.summary())
 
     async def _send_raw(self, request: web.Request) -> web.Response:
         """Send a message of which the user supplies the bytes."""

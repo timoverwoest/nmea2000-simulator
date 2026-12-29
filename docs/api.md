@@ -13,6 +13,9 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `PATCH /api/catalog/{key}` | `enabled`, `interval_ms` (50 tot 3600000), `mode`, `overrides` |
 | `POST /api/catalog/{key}/send` | eenmaal zenden; optioneel `{"destination": 255}` |
 | `PATCH /api/controls` | `profile`, `running`, `scenario`, `target_heading`, `wind_speed`, `wind_direction`, `depth`, `switches` |
+| `PATCH /api/gateway/servers/{1-3}` | `enabled`, `protocol`, `direction`, `max_clients` (1 tot 10) |
+| `PATCH /api/gateway/udp` | `enabled`, `protocol`, `direction`, `targets` (lijst van `host:poort`) |
+| `POST /api/gateway/reset` | de gateway zoals aan boord |
 | `POST /api/raw` | `pgn`, `data` (hexadecimaal), `source`, `destination`, `priority` |
 | `GET /api/streams` | laatste bericht per PGN, bron en richting |
 | `DELETE /api/streams` | streams en geschiedenis wissen |
@@ -25,6 +28,9 @@ groep heeft een pad, zoals `list1.0.voltage`:
 ```json
 { "interval_ms": 500, "overrides": { "heading": 1.57 } }
 ```
+
+`protocol` is `ydwg_raw`, `nmea0183`, `n2k_ascii` of `ebyte`; bij UDP alleen de eerste twee. `direction`
+is `both`, `transmit` (alleen naar de client) of `receive`. Bij `nmea0183` kan alleen `transmit`.
 
 `mode` is `realistic` of `sweep`. Wind is in knopen, koers in graden, diepte in meters. De waarden
 van PGN-velden staan in de eenheid van canboat, meestal SI.

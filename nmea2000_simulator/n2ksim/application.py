@@ -2,16 +2,14 @@
 
 from __future__ import annotations
 
-import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 import logging
 from pathlib import Path
+from typing import Any
 
 from .bus import Bus
-from .config import Options
-from .gateway.formats import ActisenseAscii, Ebyte, YachtDevicesRaw
-from .gateway.server import MAX_CLIENTS, YDWG_MAX_CLIENTS, TcpGateway, UdpGateway
+from .gateway.manager import GatewayManager
 from .monitor import Monitor
 from .protocol.codec import Codec
 from .protocol.database import PgnDatabase
@@ -28,9 +26,9 @@ class Ports:
     """The ports inside the container; config.yaml publishes them."""
 
     web: int = 8099
-    ydwg: int = 1457
-    ascii: int = 60002
-    ebyte: int = 8881
+    server1: int = 1456
+    server2: int = 1457
+    server3: int = 1458
     udp: int = 1457
 
 
@@ -39,7 +37,6 @@ class Application:
 
     def __init__(
         self,
-        options: Options,
         data_path: Path,
         *,
         ports: Ports | None = None,
@@ -51,39 +48,27 @@ class Application:
         self._host = host
         self.database = PgnDatabase.load()
         codec = Codec(self.database)
-        packet_type = self.database.packet_type
-        self.bus = Bus(Fragmenter(packet_type))
+        self.bus = Bus(Fragmenter(self.database.packet_type))
         self.monitor = Monitor(self.database, codec)
         self.bus.subscribe(self.monitor.handle)
         self.simulator = Simulator(self.database, codec, self.bus)
-        self.gateways = [
-            TcpGateway(
-                self.bus,
-                wire_format,
-                port,
-                packet_type,
-                host,
-                on_connect=self._announce,
-                max_clients=max_clients,
-            )
-            for wire_format, port, max_clients in (
-                (YachtDevicesRaw(), self.ports.ydwg, YDWG_MAX_CLIENTS),
-                (ActisenseAscii(), self.ports.ascii, MAX_CLIENTS),
-                (Ebyte(), self.ports.ebyte, MAX_CLIENTS),
-            )
-        ]
-        self.udp = UdpGateway(
-            self.bus, self.ports.udp, list(options.udp_targets), packet_type, host
+        self.gateway = GatewayManager(
+            self.database,
+            codec,
+            self.bus,
+            (self.ports.server1, self.ports.server2, self.ports.server3),
+            self.ports.udp,
+            host,
+            on_connect=self._announce,
         )
-        self.store = Store(data_path / "state.json", self.simulator.export_state)
+        self.store = Store(data_path / "state.json", self._export_state)
         self.web = WebServer(
             database=self.database,
             codec=codec,
             bus=self.bus,
             simulator=self.simulator,
             monitor=self.monitor,
-            gateways=self.gateways,
-            udp=self.udp,
+            gateway=self.gateway,
             store=self.store,
             allowed=allowed,
         )
@@ -93,13 +78,19 @@ class Application:
         if self.simulator.running:
             self.simulator.network.announce()
 
+    def _export_state(self) -> dict[str, Any]:
+        return {
+            **self.simulator.export_state(),
+            "gateway": self.gateway.export_state(),
+        }
+
     async def run(self, on_ready: Callable[[], None] | None = None) -> None:
         """Run until cancelled."""
-        self.simulator.import_state(await self.store.load())
+        state = await self.store.load()
+        self.simulator.import_state(state)
+        self.gateway.import_state(state.get("gateway"))
         try:
-            for gateway in self.gateways:
-                await gateway.start()
-            await self.udp.start()
+            await self.gateway.start()
             await self.web.start(self._host, self.ports.web)
             _LOGGER.info(
                 "Ready: %d PGN definitions, canboat %s",
@@ -111,6 +102,5 @@ class Application:
             await self.simulator.run()
         finally:
             await self.web.stop()
-            await self.udp.stop()
-            await asyncio.gather(*(gateway.stop() for gateway in self.gateways))
+            await self.gateway.stop()
             await self.store.close()

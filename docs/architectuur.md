@@ -28,6 +28,11 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   canboat. Een nieuwe database geeft vanzelf nieuwe PGN's.
 - **Eén bus.** Een bericht van een server gaat naar alle andere servers, zoals op een echte kabel.
   Bij Yacht Devices RAW krijgt de afzender zijn eigen bericht terug met `T`.
+- **De gateway is instelbaar.** `gateway/settings.py` controleert de instellingen, `gateway/manager.py`
+  past ze toe op een draaiende server. De poorten in de container liggen vast, omdat Home Assistant ze
+  publiceert.
+- **NMEA 0183 is een formaat als elk ander.** `gateway/nmea0183.py` onthoudt recente waarden, omdat een
+  zin zoals RMC uit meer PGN's bestaat.
 - **Een trage client houdt niets op.** Elke client heeft een eigen wachtrij; is die vol, dan
   vervallen berichten en loopt de teller "Gemist" op.
 - **Na een haperende klok geen inhaalslag.** De planning gaat verder vanaf nu.

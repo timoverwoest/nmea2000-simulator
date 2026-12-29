@@ -103,16 +103,22 @@ Vulcan.
 
 ## De Yacht Devices YDWG-02
 
-Deze gateway zet het netwerk op de wifi. Poort 1457 van de simulator gedraagt zich zoals een server
-van de YDWG-02 met dataprotocol RAW. Volgens de handleiding (firmware 1.71, maart 2024):
+Deze gateway zet het netwerk op de wifi. De simulator bootst zijn drie servers na:
+
+![Schema: een gesimuleerde boot, een gateway met drie servers, en de verbonden apps en servers](images/setup-nl.svg)
+
+Volgens de handleiding (firmware 1.71, maart 2024):
 
 - een regel per frame, met tijd, richting en CAN-id; een eigen bericht komt terug met `T`;
 - hij kent alleen RAW en NMEA 0183, dus geen EBYTE en geen N2K ASCII;
-- standaard staat alleen server 1 aan: NMEA 0183 op TCP-poort 1456. RAW stel je zelf in;
-- hooguit drie TCP-verbindingen per server; poort 1457 van de simulator ook;
+- standaard staat alleen server 1 aan: NMEA 0183 op TCP-poort 1456. RAW stel je zelf in. De simulator
+  heeft server 2 al op RAW staan;
+- hooguit drie TCP-verbindingen per server;
+- welke PGN's tot welke NMEA 0183-zinnen leiden, met `YD` als afzender en berekende ware wind;
 - hij is zelf ook een apparaat op het netwerk en zendt 59392, 60928, 126464 en 126996.
 
-De simulator zendt geen NMEA 0183.
+De simulator maakt alleen de gangbare zinnen en neemt geen NMEA 0183 aan. Zie
+[DOCS.md](../nmea2000_simulator/DOCS.md).
 
 ## Wat zeker is en wat niet
 
@@ -127,6 +133,9 @@ De simulator zendt geen NMEA 0183.
 - **Aanname:** de positie staat op naam van de Vulcan zelf. De plotter kan zijn gps ook als een apart
   apparaat op het netwerk tonen.
 - **Aanname:** de apparaatklasse en -functie van de YDWG-02; de handleiding noemt ze niet.
+- **Aanname:** elke NMEA 0183-zin hooguit eenmaal per seconde; de handleiding noemt geen interval.
+- **Aanname:** een andere server ziet wat een server via de YDWG-02 zendt; de handleiding zegt er niets
+  over.
 - **Aanname:** wat de Vulcan van zijn lijst standaard zendt, en hoe vaak.
 
 ## Aanpassen aan een echte boot

@@ -61,6 +61,17 @@ async def test_change_and_send_a_pgn(client, application):
         ("POST", "raw", {"pgn": 127250, "data": "00" * 9}, 400),
         ("POST", "raw", {"pgn": 59905, "data": "00"}, 400),
         ("POST", "raw", {"pgn": True, "data": "00"}, 400),
+        ("PATCH", "gateway/servers/4", {"enabled": True}, 404),
+        ("PATCH", "gateway/servers/1", {"protocol": "seatalk"}, 400),
+        ("PATCH", "gateway/servers/1", {"direction": "both"}, 400),
+        ("PATCH", "gateway/servers/2", {"max_clients": 0}, 400),
+        ("PATCH", "gateway/servers/2", {"enabled": 1}, 400),
+        ("PATCH", "gateway/servers/2", {"port": 1}, 400),
+        ("PATCH", "gateway/udp", {"protocol": "ebyte"}, 400),
+        ("PATCH", "gateway/udp", {"targets": "boat:2000"}, 400),
+        ("PATCH", "gateway/udp", {"targets": ["boat"]}, 400),
+        ("PATCH", "gateway/udp", {"targets": ["boat:0"]}, 400),
+        ("PATCH", "gateway/udp", {"targets": [":2000"]}, 400),
         ("GET", "history?after=x", None, 400),
         ("GET", "streams/x", None, 404),
         ("GET", "streams/999999", None, 404),
@@ -85,6 +96,22 @@ async def test_raw_message_shows_up_in_the_history(client):
     assert details["fields"]
 
 
+async def test_gateway_can_be_changed_and_reset(client, application):
+    path = "/api/gateway/servers/3"
+    body = {"enabled": True, "protocol": "n2k_ascii"}
+    answer = await (await client.patch(path, json=body)).json()
+    assert answer["servers"][2]["open"]
+    _, writer = await asyncio.open_connection("127.0.0.1", answer["servers"][2]["port"])
+    body = {"enabled": True, "targets": ["localhost:2000", "localhost:2000"]}
+    answer = await (await client.patch("/api/gateway/udp", json=body)).json()
+    assert answer["udp"]["targets"] == ["localhost:2000"]
+    assert answer["udp"]["open"]
+    answer = await (await client.post("/api/gateway/reset")).json()
+    assert [server["open"] for server in answer["servers"]] == [True, True, False]
+    assert not answer["udp"]["open"]
+    writer.close()
+
+
 async def test_live_status(client):
     async with client.ws_connect("/api/live") as socket:
         status = await socket.receive_json(timeout=5)
@@ -95,7 +122,7 @@ async def test_live_status(client):
 
 async def test_only_home_assistant_gets_in(tmp_path):
     ports = Ports(0, 0, 0, 0, 0)
-    app = Application(Options(), tmp_path, ports=ports, host="127.0.0.1")
+    app = Application(tmp_path, ports=ports, host="127.0.0.1")
     async with TestClient(TestServer(app.web.app)) as client:
         assert (await client.get("/")).status == 403
         assert (await client.get("/api/info")).status == 403
@@ -131,7 +158,7 @@ async def test_settings_are_saved_and_restored(tmp_path):
     ports = Ports(0, 0, 0, 0, 0)
 
     async def session(action):
-        app = Application(Options(), tmp_path, ports=ports, host="127.0.0.1")
+        app = Application(tmp_path, ports=ports, host="127.0.0.1")
         ready = asyncio.Event()
         task = asyncio.create_task(app.run(ready.set))
         await asyncio.wait_for(ready.wait(), 5)
@@ -147,6 +174,20 @@ async def test_settings_are_saved_and_restored(tmp_path):
     await session(change)
     scenario = await session(lambda app: app.simulator.controls()["scenario"])
     assert scenario == "moored"
+
+    def gateway(app):
+        app.store.schedule()
+        return app.gateway.export_state()
+
+    def change_gateway(app):
+        third = app.gateway.servers[2]
+        third.restore({"enabled": True, "protocol": "ebyte", "max_clients": 5})
+        app.gateway.udp.restore({"enabled": True, "targets": ["localhost:2000"]})
+        return gateway(app)
+
+    changed = await session(change_gateway)
+    assert await session(gateway) == changed
+    assert changed["servers"][2]["protocol"] == "ebyte"
     (tmp_path / "state.json").write_text("{broken", encoding="utf-8")
     scenario = await session(lambda app: app.simulator.controls()["scenario"])
     assert scenario == "sailing"
@@ -154,11 +195,7 @@ async def test_settings_are_saved_and_restored(tmp_path):
 
 def test_options():
     assert Options.from_mapping({}) == Options()
-    options = Options.from_mapping({"udp_targets": ["boat.local:2000"]})
-    assert options.udp_targets == (("boat.local", 2000),)
-    for wrong in ("boat", "boat:", ":2000", "boat:0", "boat:99999"):
-        with pytest.raises(ConfigError):
-            Options.from_mapping({"udp_targets": [wrong]})
+    assert Options.from_mapping({"log_level": "debug"}).log_level == "debug"
     with pytest.raises(ConfigError):
         Options.from_mapping({"log_level": "loud"})
 
@@ -169,9 +206,9 @@ def test_app_configuration_agrees_with_the_code():
     assert config["version"] == __version__
     assert config["ingress_port"] == ports.web
     assert set(config["ports"]) == {
-        f"{ports.ydwg}/tcp",
-        f"{ports.ascii}/tcp",
-        f"{ports.ebyte}/tcp",
+        f"{ports.server1}/tcp",
+        f"{ports.server2}/tcp",
+        f"{ports.server3}/tcp",
         f"{ports.udp}/udp",
     }
     changelog = (APP / "CHANGELOG.md").read_text(encoding="utf-8")

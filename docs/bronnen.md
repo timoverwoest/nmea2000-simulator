@@ -18,6 +18,6 @@ Gelezen op 2026-12-29.
 | Garmin Reactor 40 Sail met SmartDrive: PGN's | [installatiehandleiding](https://productimageserver.com/literature/installations/115789IN.pdf) (kopie bij een winkel) |
 | Garmin GHC 20: PGN's | [handleiding GHP Reactor Mechanical](https://static.garmin.com/pumac/GHP_Reactor_Mechanical_Install_EN-US.pdf), tabel "Helm Control" |
 | B&G Vulcan 9: PGN's en gps | [installatiehandleiding Vulcan-serie](https://productimageserver.com/literature/installations/89965IN.pdf) (kopie bij een winkel) |
-| Yacht Devices YDWG-02: RAW, servers en PGN's | [handleiding](https://www.yachtd.com/downloads/ydwg02.pdf), firmware 1.71 |
+| Yacht Devices YDWG-02: RAW, servers, PGN's en omzetting naar NMEA 0183 | [handleiding](https://www.yachtd.com/downloads/ydwg02.pdf), firmware 1.71 |
 
 Wat nog een aanname is, staat bij [de voorbeeldboot](voorbeeldboot.md).

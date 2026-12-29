@@ -330,6 +330,35 @@ input[type="checkbox"] {
   font-size: var(--ha-font-size-s);
 }
 
+.servers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr));
+  gap: var(--ha-space-4);
+}
+
+.server {
+  display: grid;
+  gap: var(--ha-space-3);
+  align-content: start;
+  min-inline-size: 0;
+  margin: 0;
+  padding: var(--ha-space-3) var(--ha-space-4);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--ha-border-radius-md);
+}
+
+.server legend {
+  padding-inline: var(--ha-space-1);
+  font-weight: 500;
+}
+
+.check {
+  display: flex;
+  align-items: center;
+  gap: var(--ha-space-2);
+  min-block-size: var(--touch-target);
+}
+
 .switches {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));

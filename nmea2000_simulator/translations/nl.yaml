@@ -2,11 +2,8 @@ configuration:
   log_level:
     name: "Logniveau"
     description: "Hoeveel details het logboek toont."
-  udp_targets:
-    name: "UDP-doelen"
-    description: "Servers die de data via UDP krijgen, als host:poort. Laat dit leeg als je servers via TCP verbinden."
 network:
-  1457/tcp: "Yacht Devices RAW (Signal K: YDWG-02 via TCP)"
-  60002/tcp: "Actisense N2K ASCII (Signal K: W2K-1, Home Assistant: text)"
-  8881/tcp: "EBYTE CAN (Home Assistant: ebyte)"
-  1457/udp: "Yacht Devices RAW via UDP (ontvangen)"
+  1456/tcp: "Server 1 van de gateway (standaard NMEA 0183, voor apps)"
+  1457/tcp: "Server 2 van de gateway (standaard RAW, voor Signal K en Home Assistant)"
+  1458/tcp: "Server 3 van de gateway (standaard uit)"
+  1457/udp: "UDP: ontvangen (standaard uit)"

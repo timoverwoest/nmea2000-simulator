@@ -14,6 +14,7 @@ from n2ksim.gateway.formats import (
     YachtDevicesRaw,
 )
 from n2ksim.gateway.server import UdpGateway
+from n2ksim.gateway.settings import UdpSettings
 from n2ksim.protocol.message import Message
 from n2ksim.protocol.transport import Fragmenter
 
@@ -134,8 +135,11 @@ def test_ebyte_decoder_recovers_from_nonsense(database):
 # -- Real connections -----------------------------------------------------
 
 
-async def _connect(application, index: int):
-    port = application.gateways[index].port
+async def _connect(application, protocol: str = "ydwg_raw"):
+    server = application.gateway.servers[1]
+    if server.settings.protocol != protocol:
+        await application.gateway.change_server(2, {"protocol": protocol})
+    port = server.port
     return await asyncio.open_connection("127.0.0.1", port)
 
 
@@ -147,10 +151,12 @@ async def _until(reader, decoder, wanted):
                     return message
 
 
-@pytest.mark.parametrize("index", [0, 1, 2], ids=["ydwg", "ascii", "ebyte"])
-async def test_client_receives_data_and_device_names(application, database, index):
-    reader, writer = await _connect(application, index)
-    decoder = FORMATS[index].decoder(database.packet_type)
+@pytest.mark.parametrize("wire_format", FORMATS, ids=lambda item: item.name)
+async def test_client_receives_data_and_device_names(
+    application, database, wire_format
+):
+    reader, writer = await _connect(application, wire_format.name)
+    decoder = wire_format.decoder(database.packet_type)
     claim = await _until(reader, decoder, lambda m: m.pgn == 60928)
     assert len(claim.data) == 8
     await _until(reader, decoder, lambda m: m.pgn == 129029)
@@ -158,12 +164,14 @@ async def test_client_receives_data_and_device_names(application, database, inde
     writer.close()
 
 
-@pytest.mark.parametrize("index", [0, 1, 2], ids=["ydwg", "ascii", "ebyte"])
-async def test_client_can_ask_for_product_information(application, database, index):
-    reader, writer = await _connect(application, index)
+@pytest.mark.parametrize("wire_format", FORMATS, ids=lambda item: item.name)
+async def test_client_can_ask_for_product_information(
+    application, database, wire_format
+):
+    reader, writer = await _connect(application, wire_format.name)
     request = Message(59904, 200, (126996).to_bytes(3, "little"), 40)
-    writer.write(FORMATS[index].encode(_event(database, request)))
-    decoder = FORMATS[index].decoder(database.packet_type)
+    writer.write(wire_format.encode(_event(database, request)))
+    decoder = wire_format.decoder(database.packet_type)
     answer = await _until(reader, decoder, lambda m: m.pgn == 126996)
     assert answer.source == 40
     writer.close()
@@ -171,10 +179,12 @@ async def test_client_can_ask_for_product_information(application, database, ind
 
 async def test_message_of_one_server_reaches_the_others(application, database):
     application.simulator.control({"running": False})
-    one_reader, one = await _connect(application, 0)
-    two_reader, two = await _connect(application, 2)
+    one_reader, one = await _connect(application)
+    third = application.gateway.servers[2]
+    await application.gateway.change_server(3, {"enabled": True, "protocol": "ebyte"})
+    two_reader, two = await asyncio.open_connection("127.0.0.1", third.port)
     async with asyncio.timeout(5):
-        while sum(len(gateway.clients) for gateway in application.gateways) < 2:
+        while sum(len(item.clients) for item in application.gateway.servers) < 2:
             await asyncio.sleep(0.01)
     one.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n")
     async with asyncio.timeout(5):
@@ -190,10 +200,10 @@ async def test_message_of_one_server_reaches_the_others(application, database):
 
 async def test_two_servers_share_the_wifi_gateway(application):
     application.simulator.control({"running": False})
-    one_reader, one = await _connect(application, 0)
-    two_reader, two = await _connect(application, 0)
+    one_reader, one = await _connect(application)
+    two_reader, two = await _connect(application)
     async with asyncio.timeout(5):
-        while len(application.gateways[0].clients) < 2:
+        while len(application.gateway.servers[1].clients) < 2:
             await asyncio.sleep(0.01)
         for writer, sender, other in (
             (one, one_reader, two_reader),
@@ -208,20 +218,53 @@ async def test_two_servers_share_the_wifi_gateway(application):
 
 async def test_wifi_gateway_refuses_a_fourth_connection(application):
     application.simulator.control({"running": False})
-    writers = [(await _connect(application, 0))[1] for _ in range(3)]
+    writers = [(await _connect(application))[1] for _ in range(3)]
     async with asyncio.timeout(5):
-        while len(application.gateways[0].clients) < 3:
+        while len(application.gateway.servers[1].clients) < 3:
             await asyncio.sleep(0.01)
-        reader, fourth = await _connect(application, 0)
+        reader, fourth = await _connect(application)
         assert await reader.read() == b""
-    assert len(application.gateways[0].clients) == 3
+    assert len(application.gateway.servers[1].clients) == 3
     for writer in (*writers, fourth):
         writer.close()
 
 
+async def test_direction_limits_the_traffic(application):
+    application.simulator.control({"running": False})
+    server = application.gateway.servers[1]
+    line = b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n"
+    for direction, received, sent in (("transmit", 0, 1), ("receive", 1, 0)):
+        await application.gateway.change_server(2, {"direction": direction})
+        _, writer = await _connect(application)
+        async with asyncio.timeout(5):
+            while not server.clients:
+                await asyncio.sleep(0.01)
+        writer.write(line)
+        await writer.drain()
+        await asyncio.sleep(0.2)
+        application.bus.publish(_position())
+        client = server.clients[0]
+        assert (client.received, client.sent) == (received, sent)
+        writer.close()
+
+
+async def test_change_of_a_server_ends_its_connections(application):
+    reader, writer = await _connect(application)
+    await application.gateway.change_server(2, {"max_clients": 4})
+    assert not reader.at_eof()
+    await application.gateway.change_server(2, {"enabled": False})
+    async with asyncio.timeout(5):
+        while await reader.read(4096):
+            pass
+    port = application.gateway.servers[1].port
+    with pytest.raises(OSError, match="Connect"):
+        await asyncio.open_connection("127.0.0.1", port)
+    writer.close()
+
+
 async def test_slow_client_does_not_hold_up_the_bus(application):
-    _, writer = await _connect(application, 0)
-    gateway = application.gateways[0]
+    _, writer = await _connect(application)
+    gateway = application.gateway.servers[1]
     async with asyncio.timeout(5):
         while not gateway.clients:
             await asyncio.sleep(0.01)
@@ -248,7 +291,15 @@ async def test_udp_in_both_directions(database):
     bus = Bus(Fragmenter(database.packet_type))
     events = []
     bus.subscribe(events.append)
-    gateway = UdpGateway(bus, 0, [target], database.packet_type, "127.0.0.1")
+    settings = UdpSettings(enabled=True, targets=(target,))
+    gateway = UdpGateway(
+        bus,
+        0,
+        settings,
+        lambda _: YachtDevicesRaw(),
+        database.packet_type,
+        "127.0.0.1",
+    )
     await gateway.start()
     async with asyncio.timeout(5):
         while not gateway._addresses:

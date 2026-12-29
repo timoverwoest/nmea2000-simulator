@@ -22,7 +22,7 @@ def main() -> int:
     """Wait for the start and check every port."""
     for _ in range(30):
         try:
-            data = {port: receive(port) for port in (1457, 60002, 8881)}
+            data = {port: receive(port) for port in (1456, 1457)}
             if all(data.values()):
                 break
         except OSError:
@@ -31,7 +31,7 @@ def main() -> int:
     else:
         print("The gateways send nothing")
         return 1
-    if b" R " not in data[1457] or not data[60002].startswith(b"A"):
+    if b" R " not in data[1457] or not data[1456].startswith(b"$YD"):
         print(f"Unexpected data: {data}")
         return 1
     try:

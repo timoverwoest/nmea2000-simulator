@@ -52,7 +52,6 @@ def main() -> int:
     )
     local = frozenset({"127.0.0.1", "::1"})
     application = Application(
-        options,
         arguments.data,
         host="127.0.0.1" if arguments.dev else "0.0.0.0",  # noqa: S104 -- see Application
         allowed=local if arguments.dev else frozenset({INGRESS_ADDRESS}),

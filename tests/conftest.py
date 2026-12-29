@@ -7,7 +7,6 @@ from pathlib import Path
 import pytest
 
 from n2ksim.application import Application, Ports
-from n2ksim.config import Options
 from n2ksim.protocol.codec import Codec
 from n2ksim.protocol.database import PgnDatabase
 
@@ -26,9 +25,8 @@ def codec(database: PgnDatabase) -> Codec:
 async def application(tmp_path: Path) -> AsyncIterator[Application]:
     """Run the complete application on free ports of this computer."""
     app = Application(
-        Options(),
         tmp_path,
-        ports=Ports(web=0, ydwg=0, ascii=0, ebyte=0, udp=0),
+        ports=Ports(0, 0, 0, 0, 0),
         host="127.0.0.1",
         allowed=frozenset({"127.0.0.1"}),
     )

@@ -54,8 +54,8 @@ jobs:
         run: docker build --tag n2ksim nmea2000_simulator
       - name: Start it and look at every port
         run: |
-          mkdir data && echo '{"log_level": "info", "udp_targets": []}' > data/options.json
+          mkdir data && echo '{"log_level": "info"}' > data/options.json
           docker run --detach --name n2ksim --volume "$PWD/data:/data" \
-            --publish 8099:8099 --publish 1457:1457 --publish 60002:60002 \
-            --publish 8881:8881 n2ksim
+            --publish 8099:8099 --publish 1456:1456 --publish 1457:1457 \
+            n2ksim
           python3 tools/smoke.py || { docker logs n2ksim; exit 1; }

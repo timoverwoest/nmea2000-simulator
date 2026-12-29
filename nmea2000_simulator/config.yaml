@@ -14,15 +14,11 @@ ingress_port: 8099
 panel_icon: "mdi:sail-boat"
 panel_title: "NMEA 2000"
 ports:
+  1456/tcp: 1456
   1457/tcp: 1457
-  # Off by default: a YDWG-02 does not have these formats.
-  60002/tcp: null
-  8881/tcp: null
+  1458/tcp: 1458
   1457/udp: 1457
 options:
   log_level: "info"
-  udp_targets: []
 schema:
   log_level: "list(debug|info|warning|error)"
-  udp_targets:
-    - "match(^[^\\s:]+:[0-9]{1,5}$)"

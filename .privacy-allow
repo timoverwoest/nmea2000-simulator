@@ -12,3 +12,9 @@ nmea2000_simulator/n2ksim/web/server.py :: ^172\.30\.32\.2$
 
 # Verzonnen host in een test.
 tests/test_web.py :: ^boat\.local:2000$
+
+# Eigen schermafbeeldingen van de webinterface (verzonnen gegevens), zonder EXIF.
+docs/images/*.png
+
+# Verzonnen UDP-doel in tests.
+tests/test_web.py :: ^localhost:2000$

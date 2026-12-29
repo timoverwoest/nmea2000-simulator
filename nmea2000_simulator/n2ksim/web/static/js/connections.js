@@ -1,4 +1,5 @@
 import { h, table } from "./dom.js";
+import { createGateway } from "./gateway.js";
 import { number, t } from "./i18n.js";
 
 const cells = (values) =>
@@ -15,12 +16,13 @@ const cells = (values) =>
   );
 
 export const createConnections = (info) => {
-  const ports = h("tbody");
+  const gateway = createGateway();
   const clients = h("tbody");
   const devices = h("tbody");
   const none = h("p", { className: "hint" }, t("no_clients"));
   const clientTable = table(
     [
+      t("gateway"),
       t("format"),
       t("peer"),
       t("sent"),
@@ -33,6 +35,7 @@ export const createConnections = (info) => {
   const element = h(
     "section",
     { className: "view" },
+    gateway.element,
     h(
       "section",
       { className: "card" },
@@ -41,21 +44,10 @@ export const createConnections = (info) => {
       clientTable
     ),
     h(
-      "div",
-      { className: "columns" },
-      h(
-        "section",
-        { className: "card" },
-        h("h2", {}, t("connections")),
-        h("p", { className: "hint" }, t("ports_hint")),
-        table([t("format"), t("port"), t("state")], ports)
-      ),
-      h(
-        "section",
-        { className: "card" },
-        h("h2", {}, t("devices")),
-        table([t("name"), t("address"), t("state")], devices)
-      )
+      "section",
+      { className: "card" },
+      h("h2", {}, t("devices")),
+      table([t("name"), t("address"), t("state")], devices)
     ),
     h(
       "p",
@@ -69,12 +61,16 @@ export const createConnections = (info) => {
   );
 
   const update = (status) => {
-    const connected = status.gateways.flatMap((gateway) => gateway.clients);
+    gateway.update(status.gateway);
+    const connected = status.gateway.servers.flatMap((server) =>
+      server.clients.map((client) => [server.number, client])
+    );
     none.hidden = connected.length > 0;
     clientTable.hidden = connected.length === 0;
     clients.replaceChildren(
-      ...connected.map((client) =>
+      ...connected.map(([server, client]) =>
         cells([
+          t("server_number", { number: server }),
           t(client.format),
           client.peer,
           client.sent,
@@ -83,23 +79,6 @@ export const createConnections = (info) => {
           client.errors,
         ])
       )
-    );
-    const { udp } = status;
-    ports.replaceChildren(
-      ...status.gateways.map((gateway) =>
-        cells([
-          t(gateway.format),
-          String(gateway.port),
-          `${gateway.clients.length} / 10`,
-        ])
-      ),
-      cells([
-        t("udp"),
-        String(udp.port),
-        udp.targets === 1
-          ? t("udp_targets_one")
-          : t("udp_targets_many", { count: udp.targets }),
-      ])
     );
     devices.replaceChildren(
       ...status.devices.map((device) =>

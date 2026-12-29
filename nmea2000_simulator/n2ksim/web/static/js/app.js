@@ -33,8 +33,8 @@ const showStatus = () => {
     return;
   }
   const { running } = status.controls;
-  const clients = status.gateways.reduce(
-    (count, gateway) => count + gateway.clients.length,
+  const clients = status.gateway.servers.reduce(
+    (count, server) => count + server.clients.length,
     0
   );
   setText(

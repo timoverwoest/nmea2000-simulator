@@ -3,11 +3,14 @@
 ## 0.2.0 - 2026-12-30
 
 - **Voorbeeldboot met wifi-gateway.** De Yacht Devices YDWG-02 staat er nu als zevende apparaat in.
-- **Verbinden zoals aan boord.** De uitleg gebruikt voor Home Assistant nu type `text` op poort 1457,
-  het formaat van de YDWG-02, in plaats van `ebyte`.
-- **Eén gateway, zoals aan boord.** Poort 1457 laat hooguit drie TCP-verbindingen toe, net als een
-  YDWG-02. De poorten 60002 en 8881 staan bij een nieuwe installatie uit; zet ze zo nodig aan bij de
-  netwerkinstellingen van de app.
+- **Gateway instelbaar in de webinterface.** Drie servers zoals op een YDWG-02 (poort 1456, 1457 en
+  1458) en UDP. Per server kies je het formaat, de richting en het aantal verbindingen.
+- **NMEA 0183 voor apps op telefoon of tablet.** Server 1 zendt de gangbare zinnen.
+- **Zoals aan boord.** Eén knop zet server 1 op NMEA 0183 en server 2 op RAW, voor Signal K en Home
+  Assistant (type `text`).
+- **Let op bij het bijwerken:** de poorten 60002 en 8881 en de optie UDP-doelen zijn vervallen. Kies het
+  formaat bij een server, en vul UDP-doelen in de webinterface in.
+- **Illustraties** in de README's en de documentatie.
 
 ## 0.1.0 - 2026-12-30
 

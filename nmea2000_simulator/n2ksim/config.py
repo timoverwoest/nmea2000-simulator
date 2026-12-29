@@ -20,7 +20,6 @@ class Options:
     """The validated options."""
 
     log_level: str = "info"
-    udp_targets: tuple[tuple[str, int], ...] = ()
 
     @classmethod
     def load(cls, path: Path) -> Options:
@@ -39,12 +38,4 @@ class Options:
         level = raw.get("log_level", "info")
         if level not in LOG_LEVELS:
             raise ConfigError(f"Unknown log level: {level}")
-        targets = tuple(_target(item) for item in raw.get("udp_targets") or ())
-        return cls(level, targets)
-
-
-def _target(text: str) -> tuple[str, int]:
-    host, separator, port = str(text).strip().rpartition(":")
-    if not separator or not host or not port.isdecimal() or not 0 < int(port) < 65536:
-        raise ConfigError(f"UDP target {text!r} must look like host:port")
-    return host, int(port)
+        return cls(level)
