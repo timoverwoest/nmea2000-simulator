@@ -21,6 +21,7 @@ jobs:
       - name: The tag must equal the version of the app
         env:
           TAG: ${{ github.event.release.tag_name }}
-        run: grep --quiet --fixed-strings --line-regexp "version: \"${TAG#v}\"" nmea2000_simulator/config.yaml
+        run: |
+          grep --quiet --fixed-strings --line-regexp "version: \"${TAG#v}\"" nmea2000_simulator/config.yaml
       - name: Move stable, forward only
         run: git push origin HEAD:refs/heads/stable
