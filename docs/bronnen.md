@@ -6,7 +6,7 @@ Gelezen op 2026-12-29.
 | --- | --- |
 | PGN-database 10.2.0 | [canboat](https://github.com/canboat/canboat) |
 | Yacht Devices RAW, W2K-1, TCP- en UDP-gedrag | broncode van [canboatjs](https://github.com/canboat/canboatjs) en [Signal K-streams](https://github.com/SignalK/signalk-server) |
-| EBYTE-frames en de types `ebyte` en `text` | broncode van [ha-nmea2000](https://github.com/tomer-w/ha-nmea2000) |
+| EBYTE-frames en de types `ebyte` en `text` | broncode van [ha-nmea2000](https://github.com/tomer-w/ha-nmea2000) en de bibliotheek [nmea2000](https://github.com/tomer-w/nmea2000) |
 | Configuratie van een app | [App configuration](https://contributors.home-assistant.io/apps/reference/configuration/) |
 | Presentatie, ingress en beveiliging | [App documentation](https://contributors.home-assistant.io/apps/) |
 | Url en branch van een repository | broncode van de [Supervisor](https://github.com/home-assistant/supervisor): `store/git.py`, `store/validate.py` |
@@ -18,5 +18,6 @@ Gelezen op 2026-12-29.
 | Garmin Reactor 40 Sail met SmartDrive: PGN's | [installatiehandleiding](https://productimageserver.com/literature/installations/115789IN.pdf) (kopie bij een winkel) |
 | Garmin GHC 20: PGN's | [handleiding GHP Reactor Mechanical](https://static.garmin.com/pumac/GHP_Reactor_Mechanical_Install_EN-US.pdf), tabel "Helm Control" |
 | B&G Vulcan 9: PGN's en gps | [installatiehandleiding Vulcan-serie](https://productimageserver.com/literature/installations/89965IN.pdf) (kopie bij een winkel) |
+| Yacht Devices YDWG-02: RAW, servers en PGN's | [handleiding](https://www.yachtd.com/downloads/ydwg02.pdf), firmware 1.71 |
 
 Wat nog een aanname is, staat bij [de voorbeeldboot](voorbeeldboot.md).

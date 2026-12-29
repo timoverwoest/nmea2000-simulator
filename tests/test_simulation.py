@@ -374,8 +374,8 @@ def test_example_boat_follows_the_data_sheet_of_the_dst810(bench, database, code
     assert values[130316]["temperature"] == water
 
 
-@pytest.mark.parametrize("address", [53, 55])
-def test_example_boat_displays_send_only_network_management(bench, address):
+@pytest.mark.parametrize("address", [53, 55, 57])
+def test_example_boat_some_devices_send_only_network_management(bench, address):
     bench.simulator.control({"profile": "example_boat"})
     bench.simulator.start()
     bench.run(70)
@@ -397,7 +397,7 @@ def test_change_of_profile_keeps_a_chosen_interval(bench):
 def test_devices_of_a_profile_introduce_themselves(bench, database, codec):
     bench.simulator.control({"profile": "example_boat"})
     names = _names(database, codec, bench.events)
-    assert names == {50: 135, 51: 229, 52: 229, 53: 229, 55: 229, 56: 381}
+    assert names == {50: 135, 51: 229, 52: 229, 53: 229, 55: 229, 56: 381, 57: 717}
 
 
 @pytest.mark.parametrize("profile", PROFILES.values(), ids=PROFILES)
@@ -421,7 +421,7 @@ def test_change_of_profile_keeps_fixed_values(bench, database, codec):
     other = Bench(database, codec)
     other.simulator.import_state(state)
     assert other.simulator.export_state() == state
-    assert len(list(other.simulator.devices)) == 6
+    assert len(list(other.simulator.devices)) == 7
 
 
 # -- Network management ---------------------------------------------------

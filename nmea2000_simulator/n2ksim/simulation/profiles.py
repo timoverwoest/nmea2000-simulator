@@ -15,6 +15,7 @@ _SIGNAL_K = 999
 _AIRMAR = 135
 _GARMIN = 229
 _B_AND_G = 381
+_YACHT_DEVICES = 717
 
 
 @dataclass(frozen=True, slots=True)
@@ -141,8 +142,8 @@ COMPLETE = Profile(
     only={"environmentalParameters": ("temperatureSource", frozenset({1}))},
 )
 
-# The equipment on the boat of the owner. It sends only what those sensors
-# measure, so that a server has to derive the rest (such as true wind) itself.
+# A sailing yacht with real models. It sends only what those sensors measure,
+# so that a server has to derive the rest (such as true wind) itself.
 # The model names start with SIM, so nobody takes them for the real devices.
 EXAMPLE_BOAT = Profile(
     key="example_boat",
@@ -162,6 +163,10 @@ EXAMPLE_BOAT = Profile(
             "display", "SIM Garmin GMI 20", 55, 120, 130, _GARMIN, heartbeat=False
         ),
         DeviceSpec("plotter", "SIM B&G Vulcan 9", 56, 120, 130, _B_AND_G),
+        # The gateway is a device as well. Its manual lists no heartbeat.
+        DeviceSpec(
+            "gateway", "SIM YDWG-02", 57, 25, 130, _YACHT_DEVICES, heartbeat=False
+        ),
     ),
     enabled=frozenset(
         {

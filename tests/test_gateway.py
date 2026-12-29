@@ -38,6 +38,14 @@ def test_yacht_devices_line_equals_the_documented_example(database):
     assert b" T " in YachtDevicesRaw().encode(event, echo=True)
 
 
+def test_yacht_devices_line_fits_the_python_library(database):
+    line = YachtDevicesRaw().encode(_event(database, _position())).decode().strip()
+    # The type "text" of ha-nmea2000 recognizes the format with this pattern.
+    assert re.fullmatch(
+        r"\d{2}:\d{2}:\d{2}\.\d+\s+[RT]\s+[0-9A-Fa-f]{8}(?:\s+[0-9A-Fa-f]{2})+", line
+    )
+
+
 def test_actisense_line_fits_both_parsers(database):
     line = ActisenseAscii().encode(_event(database, _position())).decode().strip()
     assert line == "A162927.082 7FFF2 1F801 50C3B81347D82BC6"

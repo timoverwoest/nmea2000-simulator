@@ -8,8 +8,8 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
 - Sends and receives **all publicly known PGNs**: 647 definitions of 346 PGNs.
 - **Consistent values**: heading, wind, speed, heel, position, and depth come from one model of a
   boat, and every PGN has its own interval.
-- **Two sets of equipment**: everything, or an example boat with real models of Airmar, Garmin, and
-  B&G.
+- **Two sets of equipment**: everything, or an example boat with real models of Airmar, Garmin,
+  B&G, and Yacht Devices.
 - **Real network behavior**: the devices claim an address and answer requests.
 - **Web interface** in Home Assistant, in English and Dutch.
 
@@ -31,8 +31,8 @@ internet.
 
 | Part | Status on 2026-12-30 |
 | --- | --- |
-| Version | 0.1.0 |
-| Tests | 183 passed on macOS and in the CI, including real TCP and UDP connections |
+| Version | 0.2.0 |
+| Tests | 185 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; **not tested yet** on a Home Assistant device |
 | Real Signal K and Home Assistant | **not tested yet** |
@@ -80,5 +80,5 @@ The PGN database is an unchanged copy of `canboat.json` from
 [canboat](https://github.com/canboat/canboat), also under the Apache License 2.0. See
 [LICENSE-canboat.txt](nmea2000_simulator/n2ksim/data/LICENSE-canboat.txt).
 
-This project is not affiliated with Airmar, B&G, Garmin, or the National Marine Electronics
-Association. Product names are only used to describe the simulated equipment.
+This project is not affiliated with Airmar, B&G, Garmin, Yacht Devices, or the National Marine
+Electronics Association. Product names are only used to describe the simulated equipment.

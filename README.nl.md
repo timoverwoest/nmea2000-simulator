@@ -8,8 +8,8 @@ of een Home Assistant voor een boot thuis te testen en te ontwikkelen, via wifi.
 - Zendt en ontvangt **alle openbaar bekende PGN's**: 647 definities van 346 PGN's.
 - **Samenhangende waarden**: koers, wind, snelheid, helling, positie en diepte komen uit één
   bootmodel, elk PGN op zijn eigen interval.
-- **Twee uitrustingen**: alles, of een voorbeeldboot met bestaande modellen van Airmar, Garmin en
-  B&G.
+- **Twee uitrustingen**: alles, of een voorbeeldboot met bestaande modellen van Airmar, Garmin,
+  B&G en Yacht Devices.
 - **Echt netwerkgedrag**: de apparaten claimen een adres en beantwoorden verzoeken.
 - **Webinterface** in Home Assistant, in het Nederlands en Engels.
 
@@ -30,8 +30,8 @@ naar internet.
 
 | Onderdeel | Stand op 2026-12-30 |
 | --- | --- |
-| Versie | 0.1.0 |
-| Tests | 183 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Versie | 0.2.0 |
+| Tests | 185 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; **nog niet getest** op een apparaat met Home Assistant |
 | Echte Signal K en Home Assistant | **nog niet getest** |
@@ -77,5 +77,5 @@ De PGN-database is een ongewijzigde kopie van `canboat.json` van
 [canboat](https://github.com/canboat/canboat), ook onder de Apache License 2.0. Zie
 [LICENSE-canboat.txt](nmea2000_simulator/n2ksim/data/LICENSE-canboat.txt).
 
-Dit project is niet verbonden aan Airmar, B&G, Garmin of de National Marine Electronics Association.
-Productnamen dienen alleen om de nagebootste apparaten te beschrijven.
+Dit project is niet verbonden aan Airmar, B&G, Garmin, Yacht Devices of de National Marine
+Electronics Association. Productnamen dienen alleen om de nagebootste apparaten te beschrijven.

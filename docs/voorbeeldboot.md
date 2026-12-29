@@ -11,10 +11,11 @@ na. Ze staan in `EXAMPLE_BOAT` in `nmea2000_simulator/n2ksim/simulation/profiles
 | Bedieningsdisplay van de stuurautomaat | SIM Garmin GHC 20 | 53 | alleen netwerkbeheer |
 | Garmin GMI 20-display | SIM Garmin GMI 20 | 55 | alleen netwerkbeheer |
 | B&G Vulcan 9-plotter met ingebouwde gps, zonder transducer | SIM B&G Vulcan 9 | 56 | 126992, 129025, 129026, 129029, 129539, 129540 |
+| Yacht Devices YDWG-02, de wifi-gateway | SIM YDWG-02 | 57 | alleen netwerkbeheer |
 
 Alle apparaten claimen een adres (60928) en zenden een heartbeat (126993), behalve de GMI 20, de
-Reactor 40 en de GHC 20: hun documentatie noemt geen heartbeat. Ze gebruiken de fabrikantcode van het
-echte merk, zodat Signal K en Home Assistant ze zo tonen. De naam begint met SIM, zodat niemand ze voor
+Reactor 40, de GHC 20 en de YDWG-02: hun documentatie noemt geen heartbeat. Ze gebruiken
+de fabrikantcode van het echte merk, zodat Signal K en Home Assistant ze zo tonen. De naam begint met SIM, zodat niemand ze voor
 de echte apparaten aanziet.
 
 Andere PGN's kun je onder Zenden aanzetten. Die komen dan van de plotter.
@@ -100,11 +101,24 @@ van de lijst staat daarom uit. Zet onder Zenden 129283, 129284
 en 129285 aan om een actieve route na te bootsen, en 127258 voor de variatie. Die komen dan van de
 Vulcan.
 
+## De Yacht Devices YDWG-02
+
+Deze gateway zet het netwerk op de wifi. Poort 1457 van de simulator gedraagt zich zoals een server
+van de YDWG-02 met dataprotocol RAW. Volgens de handleiding (firmware 1.71, maart 2024):
+
+- een regel per frame, met tijd, richting en CAN-id; een eigen bericht komt terug met `T`;
+- hij kent alleen RAW en NMEA 0183, dus geen EBYTE en geen N2K ASCII;
+- standaard staat alleen server 1 aan: NMEA 0183 op TCP-poort 1456. RAW stel je zelf in;
+- hooguit drie TCP-verbindingen per server. De simulator laat er tien toe;
+- hij is zelf ook een apparaat op het netwerk en zendt 59392, 60928, 126464 en 126996.
+
+De simulator zendt geen NMEA 0183.
+
 ## Wat zeker is en wat niet
 
 - **Bevestigd:** de PGN's van de DST810 en drie van de intervallen, uit het gegevensblad.
-- **Bevestigd:** de PGN's van de GMI 20, de GND 10, de Reactor 40, de GHC 20 en de Vulcan 9, uit
-  de handleidingen.
+- **Bevestigd:** de PGN's van de GMI 20, de GND 10, de Reactor 40, de GHC 20, de Vulcan 9 en de
+  YDWG-02, uit de handleidingen.
 - **Bevestigd:** volgens Garmin komt schijnbare wind (130306) van de windmeter, en leiden
   ontvangers ware wind af uit wind en snelheid. Zie [bronnen](bronnen.md).
 - **Aanname:** de intervallen van alle Garmin-apparaten; die volgen canboat.
@@ -112,6 +126,7 @@ Vulcan.
 - **Keuze:** de DST810 is de enige dieptebron en de Vulcan de enige gps.
 - **Aanname:** de positie staat op naam van de Vulcan zelf. De plotter kan zijn gps ook als een apart
   apparaat op het netwerk tonen.
+- **Aanname:** de apparaatklasse en -functie van de YDWG-02; de handleiding noemt ze niet.
 - **Aanname:** wat de Vulcan van zijn lijst standaard zendt, en hoe vaak.
 
 ## Aanpassen aan een echte boot

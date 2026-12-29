@@ -13,16 +13,22 @@ Gebruik als adres dat van Home Assistant thuis. Elke server kiest één van deze
 
 | Poort | Formaat | Voor |
 | --- | --- | --- |
-| 1457 TCP | Yacht Devices RAW | Signal K (aanbevolen) |
+| 1457 TCP | Yacht Devices RAW | Signal K en Home Assistant (`text`), aanbevolen |
 | 60002 TCP | Actisense N2K ASCII | Signal K of Home Assistant (`text`) |
-| 8881 TCP | EBYTE CAN | Home Assistant (`ebyte`, aanbevolen) |
+| 8881 TCP | EBYTE CAN | Home Assistant (`ebyte`), als er aan boord een EBYTE zit |
 | 1457 UDP | Yacht Devices RAW | alleen als TCP niet kan; vul de UDP-doelen in |
 
 **Signal K:** maak bij de dataverbindingen een NMEA 2000-verbinding met een Yacht Devices
 YDWG-02 (RAW) via TCP, met het adres van Home Assistant en poort 1457.
 
 **Home Assistant op de boot:** gebruik de integratie `nmea2000` (tomer-w/ha-nmea2000) met type
-`ebyte`, het adres van Home Assistant thuis en poort 8881.
+`text`, het adres van Home Assistant thuis en poort 1457. De integratie herkent het formaat zelf. Ze
+ontvangt alleen; zenden test je met Signal K.
+
+**Net als aan boord met een YDWG-02:** zet op de echte gateway een server op TCP, dataprotocol RAW,
+poort 1457 en richting **Both**. Standaard zendt hij NMEA 0183 op poort 1456. Daarna verschilt tussen
+thuis en aan boord alleen het adres. De echte gateway laat per server hooguit drie TCP-verbindingen
+toe, de simulator tien.
 
 Onder **Verbindingen** zie je meteen of een server verbonden is, en of er berichten gemist zijn.
 Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
@@ -32,8 +38,8 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
 - **Overzicht:** kies de uitrusting en het scenario, stuur de boot, verander wind en diepte, en
   bedien het schakelpaneel.
   - *Alles*: twaalf algemene apparaten met 37 PGN's, van motor en accu's tot AIS.
-  - *Voorbeeldboot*: zes apparaten van Airmar, Garmin en B&G, met log, diepte, helling, trim,
-    watertemperatuur, wind, kompas, roer en gps. De windmeter zendt alleen
+  - *Voorbeeldboot*: zeven apparaten van Airmar, Garmin, B&G en Yacht Devices, met log,
+    diepte, helling, trim, watertemperatuur, wind, kompas, roer en gps. De windmeter zendt alleen
     schijnbare wind; ware wind moet de server zelf berekenen.
 - **Zenden:** alle PGN's, met zoeken en filteren. Per PGN zet je het zenden aan of uit, en stel je
   het interval in. Klik op de naam om velden vast te zetten, of om het hele bereik te doorlopen.

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 - 2026-12-30
+
+- **Voorbeeldboot met wifi-gateway.** De Yacht Devices YDWG-02 staat er nu als zevende apparaat in.
+- **Verbinden zoals aan boord.** De uitleg gebruikt voor Home Assistant nu type `text` op poort 1457,
+  het formaat van de YDWG-02, in plaats van `ebyte`.
+
 ## 0.1.0 - 2026-12-30
 
 - **Eerste versie.** Gesimuleerde boot met twaalf apparaten op een virtueel NMEA 2000-netwerk.
