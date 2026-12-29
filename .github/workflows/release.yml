@@ -1,0 +1,26 @@
+# Home Assistant follows the branch "stable". Moving that branch to the released
+# tag is what offers an update; a push to main changes nothing at home.
+name: Release
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  stable:
+    name: Move the branch stable to the release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+      - name: The tag must equal the version of the app
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: grep --quiet --fixed-strings --line-regexp "version: \"${TAG#v}\"" nmea2000_simulator/config.yaml
+      - name: Move stable, forward only
+        run: git push origin HEAD:refs/heads/stable

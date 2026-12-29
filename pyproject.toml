@@ -1,0 +1,79 @@
+# Ruff and pytest settings, close to those of Home Assistant core. Run before every commit:
+#
+#   ruff format . && ruff check . && python3 -m pytest
+[tool.pytest.ini_options]
+# The plugin for Home Assistant integrations blocks sockets, which this app is all about.
+addopts = "-p no:homeassistant"
+asyncio_mode = "auto"
+pythonpath = ["nmea2000_simulator"]
+testpaths = ["tests"]
+
+[tool.ruff]
+target-version = "py314"
+line-length = 88
+extend-exclude = [".claude", "lokaal"]
+
+[tool.ruff.lint]
+select = [
+    "ASYNC",
+    "B",
+    "BLE",
+    "C4",
+    "D",
+    "E",
+    "F",
+    "G",
+    "I",
+    "ICN",
+    "ISC",
+    "LOG",
+    "N",
+    "PERF",
+    "PGH",
+    "PIE",
+    "PL",
+    "PT",
+    "RET",
+    "RSE",
+    "RUF",
+    "S",
+    "SIM",
+    "SLF",
+    "T20",
+    "TID",
+    "TRY",
+    "UP",
+    "W",
+]
+ignore = [
+    "D203",    # incompatible with D211
+    "D213",    # incompatible with D212
+    "E501",    # the formatter owns the line length
+    "ISC001",  # the formatter owns implicit concatenation
+    "TRY003",  # messages live at the raise site, as in Home Assistant core
+    "TRY400",  # an expected error needs no traceback in the log of the app
+    "TID252",  # relative imports within the package are the house style
+    "S311",    # the noise of a simulated sensor is not cryptography
+    # Complexity counters: a codec with a case per field type is wide by nature.
+    "PLR0911",
+    "PLR0912",
+    "PLR0913",
+    "PLR0915",
+    "PLR0917",
+    "PLR2004", # magic values: the protocol consists of them
+]
+
+[tool.ruff.lint.per-file-ignores]
+# The name of a test is its sentence; asserts and internals are the point.
+"tests/*" = ["ASYNC110", "D102", "D103", "D107", "INP001", "S101", "SLF001"]
+"tools/*" = ["INP001", "T20"]
+"nmea2000_simulator/main.py" = ["INP001"]
+
+[tool.ruff.lint.pydocstyle]
+convention = "google"
+
+[tool.ruff.lint.isort]
+force-sort-within-sections = true
+combine-as-imports = true
+split-on-trailing-comma = false
+known-first-party = ["n2ksim"]

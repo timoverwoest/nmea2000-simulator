@@ -1,0 +1,226 @@
+"""The wire formats, and the servers with real connections."""
+
+import asyncio
+import re
+
+import pytest
+
+from n2ksim.bus import SIMULATOR, Bus, BusEvent
+from n2ksim.gateway.formats import (
+    ActisenseAscii,
+    Ebyte,
+    EbyteDecoder,
+    TextDecoder,
+    YachtDevicesRaw,
+)
+from n2ksim.gateway.server import UdpGateway
+from n2ksim.protocol.message import Message
+from n2ksim.protocol.transport import Fragmenter
+
+FORMATS = [YachtDevicesRaw(), ActisenseAscii(), Ebyte()]
+# 1 January 2026, 16:29:27.082 UTC.
+MOMENT = 1767284967.082
+
+
+def _event(database, message: Message) -> BusEvent:
+    return BusEvent(message, Fragmenter(database.packet_type).split(message), SIMULATOR)
+
+
+def _position() -> Message:
+    data = bytes.fromhex("50C3B81347D82BC6")
+    return Message(129025, 127, data, priority=2, timestamp=MOMENT)
+
+
+def test_yacht_devices_line_equals_the_documented_example(database):
+    event = _event(database, _position())
+    encoded = YachtDevicesRaw().encode(event)
+    assert encoded == b"16:29:27.082 R 09F8017F 50 C3 B8 13 47 D8 2B C6\r\n"
+    assert b" T " in YachtDevicesRaw().encode(event, echo=True)
+
+
+def test_actisense_line_fits_both_parsers(database):
+    line = ActisenseAscii().encode(_event(database, _position())).decode().strip()
+    assert line == "A162927.082 7FFF2 1F801 50C3B81347D82BC6"
+    # canboatjs looks at fixed positions, the Python library uses this pattern.
+    assert (line[0], line[7], line[11]) == ("A", ".", " ")
+    assert re.fullmatch(
+        r"A\d+\.\d+\s+[0-9A-Fa-f]{5}\s+[0-9A-Fa-f]{5,6}\s+[0-9A-Fa-f]+", line
+    )
+
+
+def test_ebyte_frames_always_have_13_bytes(database):
+    encoded = Ebyte().encode(_event(database, _position()))
+    assert encoded.hex() == "88" + "09f8017f" + "50c3b81347d82bc6"
+    request = Message(59904, 254, bytes(3), 255)
+    assert Ebyte().encode(_event(database, request)).hex() == (
+        "83" + "18eafffe" + "0000000000000000"
+    )
+
+
+@pytest.mark.parametrize("wire_format", FORMATS, ids=lambda item: item.name)
+@pytest.mark.parametrize("chunk", [1, 5, 13, 4096])
+def test_round_trip_in_pieces_of_any_size(database, wire_format, chunk):
+    fragmenter = Fragmenter(database.packet_type)
+    messages = [
+        _position(),
+        Message(129029, 3, bytes(range(43)), priority=3),
+        Message(59904, 254, b"\x00\xee\x00\xff\xff\xff\xff\xff", 35),
+        Message(127237, 9, bytes(21)),
+    ]
+    data = b"".join(
+        wire_format.encode(BusEvent(item, fragmenter.split(item), SIMULATOR))
+        for item in messages
+    )
+    decoder = wire_format.decoder(database.packet_type)
+    result = [
+        message
+        for start in range(0, len(data), chunk)
+        for message in decoder.feed(data[start : start + chunk])
+    ]
+    assert [(m.pgn, m.source, m.destination, m.data) for m in result] == [
+        (m.pgn, m.source, m.destination, m.data) for m in messages
+    ]
+    assert decoder.errors == 0
+
+
+def test_text_decoder_accepts_what_servers_send(database):
+    decoder = TextDecoder(database.packet_type)
+    lines = (
+        b"18eafffe 00 ee 00\r\n"
+        b"11:54:07.833 R 18eafffe 00 ee 00\r\n"
+        b"A000057.097 01FF6 0EA00 00EE00\r\n"
+        b"01FF6 0EA00 00EE00\n"
+    )
+    messages = decoder.feed(lines)
+    assert [message.pgn for message in messages] == [59904] * 4
+    assert {message.data for message in messages} == {b"\x00\xee\x00"}
+
+
+def test_text_decoder_skips_nonsense(database):
+    decoder = TextDecoder(database.packet_type)
+    lines = b"hello\r\nFFFFFFFF 00\r\n\xff\xfe\r\n\r\nA1.1 01FF6 3FFFFF 00\r\n"
+    assert decoder.feed(lines) == []
+    assert decoder.errors == 4
+    assert decoder.feed(b"x" * 10_000) == []
+    assert decoder.feed(b"\n18eafffe 00 ee 00\r\n")[0].pgn == 59904
+
+
+def test_ebyte_decoder_accepts_frames_without_padding(database):
+    decoder = EbyteDecoder(database.packet_type)
+    short = bytes.fromhex("8318eafffe00ee00")
+    padded = short.ljust(13, b"\0")
+    full = bytes.fromhex("8809f8017f50c3b81347d82bc6")
+    messages = decoder.feed(short + short + full + padded + full)
+    assert [m.pgn for m in messages] == [59904, 59904, 129025, 59904, 129025]
+    assert decoder.errors == 0
+    assert decoder.feed(short)[0].data == b"\x00\xee\x00"
+
+
+def test_ebyte_decoder_recovers_from_nonsense(database):
+    decoder = EbyteDecoder(database.packet_type)
+    full = bytes.fromhex("8809f8017f50c3b81347d82bc6")
+    assert [m.pgn for m in decoder.feed(b"\x00\x01\x02" + full)] == [129025]
+    assert decoder.errors == 3
+
+
+# -- Real connections -----------------------------------------------------
+
+
+async def _connect(application, index: int):
+    port = application.gateways[index].port
+    return await asyncio.open_connection("127.0.0.1", port)
+
+
+async def _until(reader, decoder, wanted):
+    async with asyncio.timeout(5):
+        while True:
+            for message in decoder.feed(await reader.read(4096)):
+                if wanted(message):
+                    return message
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["ydwg", "ascii", "ebyte"])
+async def test_client_receives_data_and_device_names(application, database, index):
+    reader, writer = await _connect(application, index)
+    decoder = FORMATS[index].decoder(database.packet_type)
+    claim = await _until(reader, decoder, lambda m: m.pgn == 60928)
+    assert len(claim.data) == 8
+    await _until(reader, decoder, lambda m: m.pgn == 129029)
+    assert decoder.errors == 0
+    writer.close()
+
+
+@pytest.mark.parametrize("index", [0, 1, 2], ids=["ydwg", "ascii", "ebyte"])
+async def test_client_can_ask_for_product_information(application, database, index):
+    reader, writer = await _connect(application, index)
+    request = Message(59904, 200, (126996).to_bytes(3, "little"), 40)
+    writer.write(FORMATS[index].encode(_event(database, request)))
+    decoder = FORMATS[index].decoder(database.packet_type)
+    answer = await _until(reader, decoder, lambda m: m.pgn == 126996)
+    assert answer.source == 40
+    writer.close()
+
+
+async def test_message_of_one_server_reaches_the_others(application, database):
+    application.simulator.control({"running": False})
+    one_reader, one = await _connect(application, 0)
+    two_reader, two = await _connect(application, 2)
+    async with asyncio.timeout(5):
+        while sum(len(gateway.clients) for gateway in application.gateways) < 2:
+            await asyncio.sleep(0.01)
+    one.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n")
+    async with asyncio.timeout(5):
+        echo = await one_reader.readline()
+        frame = await two_reader.readexactly(13)
+    assert echo[12:].startswith(b" T 09F8017F 50 C3")
+    assert frame.hex() == "8809f8017f50c3b81347d82bc6"
+    stream = next(s for s in application.monitor.streams() if s["received"])
+    assert stream["pgn"] == 129025
+    one.close()
+    two.close()
+
+
+async def test_slow_client_does_not_hold_up_the_bus(application):
+    _, writer = await _connect(application, 0)
+    gateway = application.gateways[0]
+    async with asyncio.timeout(5):
+        while not gateway.clients:
+            await asyncio.sleep(0.01)
+    for _ in range(5000):
+        application.bus.publish(_position())
+    client = gateway.clients[0]
+    assert client.dropped >= 2500
+    assert client.queue.qsize() <= 2000
+    writer.close()
+
+
+async def test_udp_in_both_directions(database):
+    loop = asyncio.get_running_loop()
+    received: asyncio.Queue[bytes] = asyncio.Queue()
+
+    class Server(asyncio.DatagramProtocol):
+        def datagram_received(self, data, addr):
+            received.put_nowait(data)
+
+    transport, _ = await loop.create_datagram_endpoint(
+        Server, local_addr=("127.0.0.1", 0)
+    )
+    target = transport.get_extra_info("sockname")
+    bus = Bus(Fragmenter(database.packet_type))
+    events = []
+    bus.subscribe(events.append)
+    gateway = UdpGateway(bus, 0, [target], database.packet_type, "127.0.0.1")
+    await gateway.start()
+    async with asyncio.timeout(5):
+        while not gateway._addresses:
+            await asyncio.sleep(0.01)
+        bus.publish(Message(129029, 3, bytes(43)))
+        datagram = await received.get()
+        assert datagram.count(b"\r\n") == 7
+        transport.sendto(b"18eafffe 00 ee 00", ("127.0.0.1", gateway.port))
+        while len(events) < 2:
+            await asyncio.sleep(0.01)
+    assert events[1].message.pgn == 59904
+    assert events[1].received
+    await gateway.stop()
+    transport.close()

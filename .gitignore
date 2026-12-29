@@ -1,0 +1,17 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+node_modules/
+.DS_Store
+
+# Local only; never pushed (guardrails 2.10).
+/.claude/
+/CLAUDE.md
+/notes.md
+/memory.md
+/lokaal/
+/staging/
+/backups/
+/baseline/

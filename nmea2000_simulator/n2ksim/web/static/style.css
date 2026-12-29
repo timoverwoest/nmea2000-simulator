@@ -1,0 +1,375 @@
+/* The variables carry the names of the Home Assistant design tokens. An app page is a
+   separate document, so the theme itself is not available: the values are the defaults. */
+:root {
+  --primary-color: #0077a8;
+  --text-primary-color: #fff;
+  --primary-background-color: #f5f5f5;
+  --card-background-color: #fff;
+  --primary-text-color: #1b1b1b;
+  --secondary-text-color: #5c5c5c;
+  --divider-color: #d9d9d9;
+  --control-color: #767676;
+  --success-color: #2e7d32;
+  --error-color: #b3261e;
+  --ha-space-1: 4px;
+  --ha-space-2: 8px;
+  --ha-space-3: 12px;
+  --ha-space-4: 16px;
+  --ha-space-6: 24px;
+  --ha-font-size-s: 12px;
+  --ha-font-size-m: 14px;
+  --ha-font-size-l: 16px;
+  --ha-font-size-xl: 20px;
+  --ha-font-size-2xl: 24px;
+  --ha-border-radius-md: 8px;
+  --ha-border-radius-lg: 12px;
+  --ha-border-radius-pill: 9999px;
+  --touch-target: 40px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --primary-color: #4fc3f7;
+    --text-primary-color: #06222e;
+    --primary-background-color: #111;
+    --card-background-color: #1c1c1c;
+    --primary-text-color: #e6e6e6;
+    --secondary-text-color: #a8a8a8;
+    --divider-color: #383838;
+    --control-color: #8c8c8c;
+    --success-color: #81c784;
+    --error-color: #f2b8b5;
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0;
+  background: var(--primary-background-color);
+  color: var(--primary-text-color);
+  font-family: Roboto, system-ui, sans-serif;
+  font-size: var(--ha-font-size-m);
+  line-height: 1.5;
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+h1 {
+  font-size: var(--ha-font-size-xl);
+  font-weight: 500;
+}
+
+h2 {
+  font-size: var(--ha-font-size-l);
+  font-weight: 500;
+}
+
+h3 {
+  font-size: var(--ha-font-size-m);
+  font-weight: 500;
+}
+
+:focus-visible {
+  outline: 2px solid var(--primary-color);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ha-space-3);
+  padding: var(--ha-space-3) var(--ha-space-4);
+}
+
+.status {
+  flex: 1;
+  min-inline-size: 12ch;
+  color: var(--secondary-text-color);
+}
+
+.status.offline {
+  color: var(--error-color);
+}
+
+.tabs {
+  display: flex;
+  overflow-x: auto;
+  padding-inline: var(--ha-space-4);
+  border-block-end: 1px solid var(--divider-color);
+}
+
+.tab {
+  min-block-size: 48px;
+  padding-inline: var(--ha-space-4);
+  border: 0;
+  border-block-end: 3px solid transparent;
+  background: none;
+  color: var(--secondary-text-color);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tab:hover {
+  color: var(--primary-text-color);
+}
+
+.tab:focus-visible {
+  outline-offset: -2px;
+}
+
+.tab[aria-selected="true"] {
+  border-block-end-color: var(--primary-color);
+  color: var(--primary-text-color);
+  font-weight: 500;
+}
+
+.view {
+  display: grid;
+  gap: var(--ha-space-4);
+  max-inline-size: 1400px;
+  margin-inline: auto;
+  padding: var(--ha-space-4);
+}
+
+.card {
+  display: grid;
+  gap: var(--ha-space-3);
+  align-content: start;
+  min-inline-size: 0;
+  padding: var(--ha-space-4);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--ha-border-radius-lg);
+  background: var(--card-background-color);
+}
+
+.columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr));
+  gap: var(--ha-space-4);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+  gap: var(--ha-space-3) var(--ha-space-4);
+}
+
+.tiles dt {
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s);
+}
+
+.tiles dd {
+  font-size: var(--ha-font-size-xl);
+  font-variant-numeric: tabular-nums;
+}
+
+.hint {
+  color: var(--secondary-text-color);
+}
+
+.error {
+  color: var(--error-color);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: var(--ha-space-3);
+}
+
+.field {
+  display: grid;
+  gap: var(--ha-space-1);
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s);
+}
+
+.field.wide {
+  flex: 1 1 220px;
+}
+
+.field input,
+.field select,
+#language,
+td input[type="number"] {
+  min-block-size: var(--touch-target);
+  min-inline-size: 0;
+  padding-inline: var(--ha-space-2);
+  border: 1px solid var(--control-color);
+  border-radius: var(--ha-border-radius-md);
+  background: var(--card-background-color);
+  color: var(--primary-text-color);
+  font-size: var(--ha-font-size-m);
+}
+
+.field input[type="range"] {
+  inline-size: 100%;
+  padding: 0;
+  border: 0;
+  accent-color: var(--primary-color);
+}
+
+.button {
+  min-block-size: var(--touch-target);
+  padding-inline: var(--ha-space-4);
+  border: 1px solid var(--control-color);
+  border-radius: var(--ha-border-radius-pill);
+  background: transparent;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.button:hover:not(:disabled) {
+  border-color: var(--primary-color);
+}
+
+.button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.button.primary,
+.button[aria-pressed="true"] {
+  border-color: var(--primary-color);
+  background: var(--primary-color);
+  color: var(--text-primary-color);
+}
+
+.link {
+  padding: var(--ha-space-2) 0;
+  border: 0;
+  background: none;
+  color: var(--primary-color);
+  text-align: start;
+  cursor: pointer;
+}
+
+.link:hover {
+  text-decoration: underline;
+}
+
+.table {
+  overflow-x: auto;
+}
+
+table {
+  inline-size: 100%;
+  border-collapse: collapse;
+}
+
+th,
+td {
+  padding: var(--ha-space-1) var(--ha-space-2);
+  border-block-end: 1px solid var(--divider-color);
+  text-align: start;
+  vertical-align: middle;
+}
+
+th {
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s);
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+td.number {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+td.bytes,
+.bytes {
+  font-family: ui-monospace, monospace;
+  font-size: var(--ha-font-size-s);
+  overflow-wrap: anywhere;
+}
+
+td input[type="number"] {
+  inline-size: 11ch;
+}
+
+input[type="checkbox"] {
+  inline-size: 22px;
+  block-size: 22px;
+  accent-color: var(--primary-color);
+}
+
+.badge {
+  display: inline-block;
+  margin-inline-start: var(--ha-space-2);
+  padding-inline: var(--ha-space-2);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--ha-border-radius-pill);
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s);
+}
+
+.switches {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(64px, 1fr));
+  gap: var(--ha-space-2);
+}
+
+.switches label {
+  display: flex;
+  align-items: center;
+  gap: var(--ha-space-2);
+  min-block-size: var(--touch-target);
+}
+
+.dialog {
+  inline-size: min(860px, 100% - 2 * var(--ha-space-4));
+  max-block-size: 90dvb;
+  padding: var(--ha-space-6);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--ha-border-radius-lg);
+  background: var(--card-background-color);
+  color: var(--primary-text-color);
+}
+
+.dialog[open] {
+  display: grid;
+  gap: var(--ha-space-4);
+}
+
+.dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+.toast {
+  position: fixed;
+  inset-block-end: var(--ha-space-4);
+  inset-inline: var(--ha-space-4);
+  max-inline-size: 560px;
+  margin-inline: auto;
+  padding: var(--ha-space-3) var(--ha-space-4);
+  border-radius: var(--ha-border-radius-md);
+  background: var(--primary-text-color);
+  color: var(--card-background-color);
+}

@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ruff:
+    name: Ruff
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: astral-sh/ruff-action@v3
+        with:
+          version: "0.17.6"
+          args: "check"
+      - run: ruff format --check
+
+  style:
+    name: Style (Prettier and ESLint of the Home Assistant frontend)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - name: Install Prettier and ESLint
+        run: npm install --no-save --no-package-lock prettier@3.10.1 eslint@10.15.0 @eslint/js@10.0.1
+      - run: npx prettier --check eslint.config.mjs "nmea2000_simulator/n2ksim/web/static/js/*.js"
+      - run: npx eslint nmea2000_simulator/n2ksim/web/static/js
+
+  tests:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - run: pip install -r requirements-dev.txt
+      - run: python -m pytest
+
+  image:
+    name: Image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build the image as Home Assistant does
+        run: docker build --tag n2ksim nmea2000_simulator
+      - name: Start it and look at every port
+        run: |
+          mkdir data && echo '{"log_level": "info", "udp_targets": []}' > data/options.json
+          docker run --detach --name n2ksim --volume "$PWD/data:/data" \
+            --publish 8099:8099 --publish 1457:1457 --publish 60002:60002 \
+            --publish 8881:8881 n2ksim
+          python3 tools/smoke.py || { docker logs n2ksim; exit 1; }

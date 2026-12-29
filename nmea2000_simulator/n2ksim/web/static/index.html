@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>NMEA 2000 Simulator</title>
+    <link rel="stylesheet" href="static/style.css" />
+    <script type="module" src="static/js/app.js"></script>
+  </head>
+  <body>
+    <header class="bar">
+      <h1>NMEA 2000 Simulator</h1>
+      <p id="status" class="status" role="status"></p>
+      <button id="running" type="button" class="button"></button>
+      <select id="language">
+        <option value="en">English</option>
+        <option value="nl">Nederlands</option>
+      </select>
+    </header>
+    <nav id="tabs" class="tabs" role="tablist"></nav>
+    <main id="views"></main>
+    <dialog id="dialog" class="dialog" aria-labelledby="dialog-title"></dialog>
+    <p id="toast" class="toast" role="alert" hidden></p>
+    <noscript>This page needs JavaScript.</noscript>
+  </body>
+</html>

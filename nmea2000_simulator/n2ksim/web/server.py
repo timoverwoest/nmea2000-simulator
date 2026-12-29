@@ -1,0 +1,406 @@
+"""The HTTP server behind Home Assistant ingress."""
+
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Awaitable, Callable, Mapping
+import contextlib
+import math
+from pathlib import Path
+from typing import Any
+
+from aiohttp import WSCloseCode, web
+
+from .. import __version__
+from ..bus import Bus
+from ..gateway.server import TcpGateway, UdpGateway
+from ..monitor import Monitor
+from ..protocol.codec import Codec
+from ..protocol.database import FieldDef, PgnDatabase, PgnDef
+from ..protocol.describe import describe
+from ..protocol.message import BROADCAST, Message
+from ..protocol.transport import FAST_PACKET_MAX, FRAME_SIZE, PacketType
+from ..simulation.catalog import Category, Entry
+from ..simulation.profiles import PROFILES
+from ..simulation.simulator import Simulator
+from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario
+from ..store import Store
+
+# Home Assistant forwards every ingress request from this address.
+INGRESS_ADDRESS = "172.30.32.2"
+STATIC = Path(__file__).parent / "static"
+_LIVE_SECONDS = 0.5
+_MAX_BODY = 256 * 1024
+_MAX_OPTIONS = 300
+_HEADERS = {
+    "Content-Security-Policy": (
+        "default-src 'self'; style-src 'self'; img-src 'self' data:; "
+        "object-src 'none'; base-uri 'none'; form-action 'none'"
+    ),
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "Cache-Control": "no-cache",
+}
+
+
+class InputError(ValueError):
+    """A request has invalid content."""
+
+
+type Handler = Callable[[web.Request], Awaitable[web.StreamResponse]]
+
+
+class WebServer:
+    """Serves the web interface and its API."""
+
+    def __init__(
+        self,
+        *,
+        database: PgnDatabase,
+        codec: Codec,
+        bus: Bus,
+        simulator: Simulator,
+        monitor: Monitor,
+        gateways: list[TcpGateway],
+        udp: UdpGateway,
+        store: Store,
+        allowed: frozenset[str] = frozenset({INGRESS_ADDRESS}),
+    ) -> None:
+        """Initialize the routes."""
+        self._database = database
+        self._codec = codec
+        self._bus = bus
+        self._simulator = simulator
+        self._monitor = monitor
+        self._gateways = gateways
+        self._udp = udp
+        self._store = store
+        self._allowed = allowed
+        self._sockets: set[web.WebSocketResponse] = set()
+        self._runner: web.AppRunner | None = None
+        self.app = web.Application(
+            middlewares=[self._guard, _errors], client_max_size=_MAX_BODY
+        )
+        self.app.add_routes(
+            [
+                web.get("/", self._index),
+                web.get("/api/info", self._info),
+                web.get("/api/live", self._live),
+                web.get("/api/catalog", self._catalog),
+                web.post("/api/catalog", self._change_catalog),
+                web.get("/api/catalog/{key}", self._entry),
+                web.patch("/api/catalog/{key}", self._change_entry),
+                web.post("/api/catalog/{key}/send", self._send_entry),
+                web.patch("/api/controls", self._change_controls),
+                web.post("/api/raw", self._send_raw),
+                web.get("/api/streams", self._streams),
+                web.delete("/api/streams", self._clear_streams),
+                web.get("/api/streams/{id}", self._stream),
+                web.get("/api/history", self._history),
+                web.static("/static", STATIC),
+            ]
+        )
+
+    async def start(self, host: str, port: int) -> None:
+        """Open the port."""
+        self._runner = web.AppRunner(self.app, access_log=None)
+        await self._runner.setup()
+        await web.TCPSite(self._runner, host, port).start()
+
+    async def stop(self) -> None:
+        """Close all connections and the port."""
+        for socket in list(self._sockets):
+            await socket.close(code=WSCloseCode.GOING_AWAY)
+        if self._runner is not None:
+            await self._runner.cleanup()
+
+    # -- Middleware -------------------------------------------------------
+
+    @web.middleware
+    async def _guard(
+        self, request: web.Request, handler: Handler
+    ) -> web.StreamResponse:
+        """Only let Home Assistant in; it has checked who the user is."""
+        if request.remote not in self._allowed:
+            raise web.HTTPForbidden(text="Open this page in Home Assistant")
+        # A JSON body can not be sent by a form on another website.
+        if request.can_read_body and request.content_type != "application/json":
+            raise web.HTTPUnsupportedMediaType(text="Send JSON")
+        response = await handler(request)
+        if not response.prepared:
+            response.headers.update(_HEADERS)
+        return response
+
+    # -- Pages and status -------------------------------------------------
+
+    async def _index(self, _request: web.Request) -> web.StreamResponse:
+        return web.FileResponse(STATIC / "index.html")
+
+    async def _info(self, _request: web.Request) -> web.Response:
+        return web.json_response(
+            {
+                "version": __version__,
+                "database_version": self._database.version,
+                "definitions": len(self._simulator.catalog),
+                "pgns": len({item.pgn for item in self._database}),
+                "categories": [item.value for item in Category],
+                "profiles": list(PROFILES),
+                "scenarios": [item.value for item in Scenario],
+            }
+        )
+
+    async def _live(self, request: web.Request) -> web.WebSocketResponse:
+        """Send the status twice per second until the client leaves."""
+        socket = web.WebSocketResponse(heartbeat=30)
+        await socket.prepare(request)
+        self._sockets.add(socket)
+        sender = asyncio.create_task(self._send_status(socket))
+        try:
+            async for _ in socket:
+                pass
+        finally:
+            sender.cancel()
+            await asyncio.gather(sender, return_exceptions=True)
+            self._sockets.discard(socket)
+        return socket
+
+    async def _send_status(self, socket: web.WebSocketResponse) -> None:
+        with contextlib.suppress(ConnectionError):
+            while not socket.closed:
+                await socket.send_json(self.status())
+                await asyncio.sleep(_LIVE_SECONDS)
+
+    def status(self) -> dict[str, Any]:
+        """Return everything the overview shows."""
+        world = self._simulator.world
+        apparent_speed, apparent_angle = world.apparent_wind
+        return {
+            "controls": self._simulator.controls(),
+            "boat": {
+                "latitude": world.latitude,
+                "longitude": world.longitude,
+                "heading": math.degrees(world.heading),
+                "course": math.degrees(world.course),
+                "speed_water": world.speed_water / KNOT,
+                "speed_ground": world.speed_ground / KNOT,
+                "depth": world.depth,
+                "wind_speed_apparent": apparent_speed / KNOT,
+                "wind_angle_apparent": math.degrees(apparent_angle),
+                "wind_speed_true": world.wind_speed / KNOT,
+                "wind_angle_true": math.degrees(world.true_wind_angle),
+                "roll": math.degrees(world.roll),
+                "rudder": math.degrees(world.rudder),
+                "engine_rpm": world.engine_rpm,
+                "engine_temperature": world.engine_temperature - ZERO_CELSIUS,
+                "battery_voltage": world.battery_voltage,
+                "battery_charge": world.battery_charge,
+                "fuel": world.fuel_level,
+                "water": world.water_level,
+                "water_temperature": world.water_temperature - ZERO_CELSIUS,
+                "air_temperature": world.air_temperature - ZERO_CELSIUS,
+            },
+            "traffic": self._monitor.statistics(),
+            "enabled": sum(entry.enabled for entry in self._simulator.catalog),
+            "gateways": [
+                {
+                    "port": gateway.port,
+                    "format": gateway.format_name,
+                    "clients": [client.summary() for client in gateway.clients],
+                }
+                for gateway in self._gateways
+            ],
+            "udp": self._udp.summary(),
+            "devices": [
+                {
+                    "model": device.model,
+                    "address": device.address,
+                    "online": device.online,
+                }
+                for device in self._simulator.devices
+            ],
+        }
+
+    # -- Catalog ----------------------------------------------------------
+
+    async def _catalog(self, _request: web.Request) -> web.Response:
+        return web.json_response(
+            [self._summary(entry) for entry in self._simulator.catalog]
+        )
+
+    async def _change_catalog(self, request: web.Request) -> web.Response:
+        body = await _body(request)
+        category = body.get("category")
+        if category is not None and category not in list(Category):
+            raise InputError("Unknown category")
+        match body.get("action"):
+            case "enable":
+                count = self._simulator.enable_many(category, enabled=True)
+            case "disable":
+                count = self._simulator.enable_many(category, enabled=False)
+            case "reset":
+                count = self._simulator.reset_many(category)
+            case _:
+                raise InputError("Unknown action")
+        self._store.schedule()
+        return web.json_response({"changed": count})
+
+    async def _entry(self, request: web.Request) -> web.Response:
+        return web.json_response(self._details(self._find(request)))
+
+    async def _change_entry(self, request: web.Request) -> web.Response:
+        entry = self._find(request)
+        self._simulator.update_entry(entry, await _body(request))
+        self._store.schedule()
+        return web.json_response(self._details(entry))
+
+    async def _send_entry(self, request: web.Request) -> web.Response:
+        entry = self._find(request)
+        body = await _body(request) if request.can_read_body else {}
+        destination = _integer(body, "destination", 0, BROADCAST, BROADCAST)
+        count = self._simulator.send_once(entry, destination)
+        return web.json_response({"messages": count})
+
+    def _find(self, request: web.Request) -> Entry:
+        entry = self._simulator.catalog.get(request.match_info["key"])
+        if entry is None:
+            raise web.HTTPNotFound(text="Unknown PGN")
+        return entry
+
+    @staticmethod
+    def _summary(entry: Entry) -> dict[str, Any]:
+        definition = entry.definition
+        return {
+            "key": definition.key,
+            "pgn": definition.pgn,
+            "id": definition.id,
+            "name": definition.description,
+            "category": entry.category.value,
+            "packet": definition.packet_type.value,
+            "complete": definition.complete,
+            "periodic": entry.periodic,
+            "enabled": entry.enabled,
+            "interval_ms": entry.interval_ms,
+            "documented_interval": entry.documented_interval,
+            "mode": entry.mode.value,
+            "overrides": entry.overrides,
+            "error": entry.error,
+        }
+
+    def _details(self, entry: Entry) -> dict[str, Any]:
+        definition = entry.definition
+        values = self._simulator.builder.values(entry)
+        rows = describe(self._database, definition, values[0]) if values else []
+        for row in rows:
+            row.update(self._field_details(definition, row["path"]))
+        senders = self._simulator.devices.senders_of(entry)
+        return {
+            **self._summary(entry),
+            "explanation": definition.explanation,
+            "priority": definition.priority,
+            "messages": len(values) * len(senders),
+            "device": ", ".join(device.model for device in senders),
+            "source": ", ".join(str(device.address) for device in senders),
+            "fields": rows,
+        }
+
+    def _field_details(self, definition: PgnDef, path: str) -> dict[str, Any]:
+        name = path.rsplit(".", 1)[-1]
+        item = next(field for field in definition.fields if field.id == name)
+        return {
+            "type": item.type,
+            "fixed": item.match is not None,
+            "minimum": item.minimum,
+            "maximum": item.maximum,
+            "options": self._options(item),
+        }
+
+    def _options(self, item: FieldDef) -> list[dict[str, Any]] | None:
+        if item.type != "LOOKUP":
+            return None
+        table: Mapping[int, str] = self._database.lookups.get(item.lookup or "", {})
+        if not table or len(table) > _MAX_OPTIONS:
+            return None
+        return [{"value": value, "name": name} for value, name in table.items()]
+
+    # -- Controls ---------------------------------------------------------
+
+    async def _change_controls(self, request: web.Request) -> web.Response:
+        self._simulator.control(await _body(request))
+        self._store.schedule()
+        return web.json_response(self._simulator.controls())
+
+    async def _send_raw(self, request: web.Request) -> web.Response:
+        """Send a message of which the user supplies the bytes."""
+        body = await _body(request)
+        try:
+            data = bytes.fromhex(str(body.get("data", "")))
+        except ValueError as err:
+            raise InputError("data must be hexadecimal") from err
+        pgn = _integer(body, "pgn", 1, 0x3FFFF, None)
+        packet_type = self._database.packet_type(pgn)
+        limit = FRAME_SIZE if packet_type is PacketType.SINGLE else FAST_PACKET_MAX
+        if not 0 < len(data) <= limit:
+            raise InputError(f"PGN {pgn} needs 1 to {limit} bytes")
+        self._bus.publish(
+            Message(
+                pgn,
+                _integer(body, "source", 0, 253, 46),
+                data,
+                _integer(body, "destination", 0, BROADCAST, BROADCAST),
+                _integer(body, "priority", 0, 7, 6),
+            )
+        )
+        return web.json_response({"messages": 1})
+
+    # -- Traffic ----------------------------------------------------------
+
+    async def _streams(self, _request: web.Request) -> web.Response:
+        return web.json_response(self._monitor.streams())
+
+    async def _clear_streams(self, _request: web.Request) -> web.Response:
+        self._monitor.clear()
+        return web.json_response({})
+
+    async def _stream(self, request: web.Request) -> web.Response:
+        number = request.match_info["id"]
+        stream = self._monitor.stream(int(number)) if number.isdecimal() else None
+        if stream is None:
+            raise web.HTTPNotFound(text="Unknown stream")
+        return web.json_response(stream)
+
+    async def _history(self, request: web.Request) -> web.Response:
+        after = request.query.get("after", "0")
+        if not after.isdecimal():
+            raise InputError("after must be a number")
+        return web.json_response(self._monitor.history(int(after)))
+
+
+@web.middleware
+async def _errors(request: web.Request, handler: Handler) -> web.StreamResponse:
+    """Turn invalid input into a readable answer."""
+    try:
+        return await handler(request)
+    except web.HTTPException as err:
+        if err.status < 400:
+            raise
+        return web.json_response({"error": err.text}, status=err.status)
+    except ValueError as err:
+        return web.json_response({"error": str(err)}, status=400)
+
+
+async def _body(request: web.Request) -> dict[str, Any]:
+    body = await request.json()
+    if not isinstance(body, dict):
+        raise InputError("Send a JSON object")
+    return body
+
+
+def _integer(
+    body: Mapping[str, Any], name: str, low: int, high: int, default: int | None
+) -> int:
+    value = body.get(name, default)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise InputError(f"{name} must be a whole number")
+    if not low <= value <= high:
+        raise InputError(f"{name} must be between {low} and {high}")
+    return value

@@ -1,0 +1,84 @@
+# NMEA 2000 Simulator for Home Assistant
+
+**English** | [Nederlands](README.nl.md)
+
+An app (add-on) that simulates a boat with an NMEA 2000 network. Use it to test and develop a
+Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
+
+- Sends and receives **all publicly known PGNs**: 647 definitions of 346 PGNs.
+- **Consistent values**: heading, wind, speed, heel, position, and depth come from one model of a
+  boat, and every PGN has its own interval.
+- **Two sets of equipment**: everything, or an example boat with real models of Airmar, Garmin, and
+  B&G.
+- **Real network behavior**: the devices claim an address and answer requests.
+- **Web interface** in Home Assistant, in English and Dutch.
+
+**For a test setup only. Never connect it to a real boat.**
+
+## Installation
+
+1. In Home Assistant, go to **Settings** > **Apps** > **Install app**.
+2. Open the menu, select **Repositories**, and add the address of this repository followed by
+   `#stable`.
+3. Install **NMEA 2000 Simulator** and start it.
+
+Home Assistant builds the image on your device. The first installation takes a few minutes.
+
+The gateway ports have no password, because these protocols do not have one. Never open them to the
+internet.
+
+## Status
+
+| Part | Status on 2026-12-30 |
+| --- | --- |
+| Version | 0.1.0, not released yet |
+| Tests | 183 passed on macOS, including real TCP and UDP connections |
+| Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
+| Build as an app | **not proven yet**; the CI job `Image` does this |
+| Real Signal K and Home Assistant | **not tested yet** |
+| PGNs of the example boat | from the documentation of the manufacturers; some intervals are an **assumption** |
+
+## Documentation
+
+The documentation is in Dutch.
+
+| Subject | Document |
+| --- | --- |
+| Using the app and connecting servers | [DOCS.md](nmea2000_simulator/DOCS.md) |
+| Installing, updating, and releasing | [docs/releasen.md](docs/releasen.md) |
+| The equipment of the example boat | [docs/voorbeeldboot.md](docs/voorbeeldboot.md) |
+| Which PGNs, and how realistic | [docs/pgns.md](docs/pgns.md) |
+| Structure of the code | [docs/architectuur.md](docs/architectuur.md) |
+| The API of the web interface | [docs/api.md](docs/api.md) |
+| Sources | [docs/bronnen.md](docs/bronnen.md) |
+
+## Development
+
+```bash
+pip install -r requirements-dev.txt
+```
+
+```bash
+python3 nmea2000_simulator/main.py --dev --data /tmp/n2ksim
+```
+
+The web interface is then on port 8099 of your computer. With `--dev`, the app only listens locally.
+Before a commit, run:
+
+```bash
+ruff format . && ruff check . && python3 -m pytest
+```
+
+The CI also checks Prettier and ESLint with the rules of the Home Assistant frontend, and builds and
+starts the image.
+
+## License
+
+[Apache License 2.0](LICENSE).
+
+The PGN database is an unchanged copy of `canboat.json` from
+[canboat](https://github.com/canboat/canboat), also under the Apache License 2.0. See
+[LICENSE-canboat.txt](nmea2000_simulator/n2ksim/data/LICENSE-canboat.txt).
+
+This project is not affiliated with Airmar, B&G, Garmin, or the National Marine Electronics
+Association. Product names are only used to describe the simulated equipment.

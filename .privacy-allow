@@ -1,0 +1,14 @@
+# Eigen getekende pictogrammen (tools/make_icons.py), zonder EXIF.
+nmea2000_simulator/icon.png
+nmea2000_simulator/logo.png
+
+# Openbare canboat-database: lange namen van definities en een hoofdstuknummer uit een norm.
+nmea2000_simulator/n2ksim/data/canboat.json :: ^0x[0-9a-fx]+[A-Za-z]+$
+nmea2000_simulator/n2ksim/data/canboat.json :: ^subsequent[A-Z][A-Za-z]+Or2nd[A-Z][a-z]+$
+nmea2000_simulator/n2ksim/data/canboat.json :: ^13\.1\.[0-9.]+$
+
+# Het vaste interne adres van Home Assistant ingress, voor elke installatie gelijk.
+nmea2000_simulator/n2ksim/web/server.py :: ^172\.30\.32\.2$
+
+# Verzonnen host in een test.
+tests/test_web.py :: ^boat\.local:2000$
