@@ -90,6 +90,7 @@ The documentation is in Dutch.
 | Structure of the code | [docs/architectuur.md](docs/architectuur.md) |
 | The API of the web interface | [docs/api.md](docs/api.md) |
 | Sources | [docs/bronnen.md](docs/bronnen.md) |
+| Ideas for later | [docs/backlog.md](docs/backlog.md) |
 
 ## Development
 

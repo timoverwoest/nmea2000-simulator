@@ -87,6 +87,7 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 | Opbouw van de code | [docs/architectuur.md](docs/architectuur.md) |
 | De API van de webinterface | [docs/api.md](docs/api.md) |
 | Bronnen | [docs/bronnen.md](docs/bronnen.md) |
+| Ideeën voor later | [docs/backlog.md](docs/backlog.md) |
 
 ## Ontwikkelen
 
