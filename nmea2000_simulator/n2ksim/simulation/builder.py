@@ -45,7 +45,8 @@ class MessageBuilder:
 
     def check(self, entry: Entry, measurement: Measurement) -> None:
         """Raise when a device can not send this measurement."""
-        self._payloads(entry, measurement, None)
+        # The simulated vessels, because the receiver may hear nothing now.
+        self._payloads(entry, measurement, self._world.targets)
 
     def _groups(self, entry: Entry) -> list[tuple[Measurement, list[Device]]]:
         """Return the devices which send the entry, together when they send the same."""

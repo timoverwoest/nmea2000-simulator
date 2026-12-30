@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator, Mapping
+import itertools
 import json
 import math
 from pathlib import Path
@@ -79,11 +80,18 @@ class Boat:
             for item in instruments
             if isinstance(item, dict) and isinstance(item.get("address"), int)
         }
+        names = {
+            item["id"]
+            for item in instruments
+            if isinstance(item, dict) and isinstance(item.get("id"), str)
+        }
         self.data: dict[str, Any] = {
             "format": FORMAT,
             "version": VERSION,
             "vessel": _vessel(content.get("vessel", {})),
-            "instruments": [self._instrument(item, taken) for item in instruments],
+            "instruments": [
+                self._instrument(item, taken, names) for item in instruments
+            ],
         }
         for name in ("id", "address"):
             values = [item[name] for item in self.data["instruments"]]
@@ -103,9 +111,14 @@ class Boat:
             for item in instrument["pgns"]:
                 yield self._entry(item["pgn"]), _measurement(item)
 
-    def _instrument(self, data: Any, taken: set[int]) -> dict[str, Any]:
+    def _instrument(
+        self, data: Any, taken: set[int], names: set[str]
+    ) -> dict[str, Any]:
         content = _object(data, "An instrument", _INSTRUMENT_KEYS)
         model = _text(content.get("model"), "model", _MAX_MODEL)
+        if not model.isascii():
+            # Other characters may not fit in the product information.
+            raise BoatError("model must have plain letters, without accents")
         if not model.startswith(_PREFIX):
             model = f"{_PREFIX}{model}"[:_MAX_MODEL]
         address = content.get("address")
@@ -116,7 +129,14 @@ class Boat:
                 if number not in taken
             )
             taken.add(address)
-        name = content.get("id", f"instrument_{address}")
+        name = content.get("id")
+        if name is None:
+            name = next(
+                name
+                for number in itertools.count(1)
+                if (name := f"instrument_{number}") not in names
+            )
+            names.add(name)
         if not isinstance(name, str) or not _ID.fullmatch(name):
             raise BoatError(f"{model}: id must have small letters, digits and _ only")
         pgns = [
@@ -235,7 +255,9 @@ def _vessel(data: Any) -> dict[str, Any]:
     mmsi = content.get("mmsi")
     return {
         "name": _text(content.get("name", "SIM YACHT"), "name", _MAX_VESSEL_NAME),
-        "callsign": callsign and _text(callsign, "callsign", _MAX_CALLSIGN),
+        "callsign": ""
+        if callsign == ""
+        else _text(callsign, "callsign", _MAX_CALLSIGN),
         "mmsi": None if mmsi is None else _integer(mmsi, "mmsi", *_MMSI),
     }
 
@@ -249,8 +271,8 @@ def _own_ship(vessel: Mapping[str, Any]) -> Target | None:
         return None
     return Target(
         mmsi=vessel["mmsi"],
-        name=_ais_text(vessel["name"]),
-        callsign=_ais_text(vessel["callsign"]),
+        name=_ais_text(vessel["name"], _MAX_VESSEL_NAME),
+        callsign=_ais_text(vessel["callsign"], _MAX_CALLSIGN),
         ship_type=36,
         length=11,
         beam=3.6,
@@ -263,10 +285,11 @@ def _own_ship(vessel: Mapping[str, Any]) -> Target | None:
     )
 
 
-def _ais_text(text: str) -> str:
+def _ais_text(text: str, limit: int) -> str:
     """Return the text in the characters of AIS, which has no accents."""
     plain = unicodedata.normalize("NFKD", text).encode("ascii", "ignore")
-    return plain.decode("ascii").upper()
+    # One character can become several.
+    return plain.decode("ascii").upper()[:limit]
 
 
 def _one_of(able: list[str]) -> str:

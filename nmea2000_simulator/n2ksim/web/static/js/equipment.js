@@ -213,20 +213,25 @@ export const createEquipment = () => {
     })
   );
 
-  const change = async (changes) => {
-    const boat = { ...data.boat, ...changes };
+  const send = async (changes) => {
+    const boat = { ...data.boat, ...changes(data.boat) };
     const saved = await attempt(() => request("PUT", "boat", boat));
     if (saved) toast(t("saved"));
     // After a refusal, the page shows again what applies.
     await load();
     return Boolean(saved);
   };
-  const save = (instruments) => change({ instruments });
+  // One after the other, or a quick second change would undo the first one.
+  let last = Promise.resolve();
+  const change = (changes) => {
+    last = last.catch(() => null).then(() => send(changes));
+    return last;
+  };
+  const save = (edit) =>
+    change(({ instruments }) => ({ instruments: edit(instruments) }));
   const replace = (instrument, changed) =>
-    save(
-      data.boat.instruments.map((item) =>
-        item.id === instrument.id ? changed : item
-      )
+    save((instruments) =>
+      instruments.map((item) => (item.id === instrument.id ? changed : item))
     );
 
   const createRow = (instrument) => {
@@ -273,7 +278,9 @@ export const createEquipment = () => {
           t("remove"),
           () =>
             askFirst(t("remove_question", { model }), t("remove"), () =>
-              save(data.boat.instruments.filter((item) => item !== instrument))
+              save((instruments) =>
+                instruments.filter((item) => item.id !== instrument.id)
+              )
             ),
           { "aria-label": `${t("remove")}: ${model}` }
         )
@@ -291,13 +298,12 @@ export const createEquipment = () => {
   });
   const saveVessel = (event) => {
     event.preventDefault();
-    return change({
-      vessel: {
-        name: name.value,
-        callsign: callsign.value.trim(),
-        mmsi: mmsi.value === "" ? null : Number(mmsi.value),
-      },
-    });
+    const vessel = {
+      name: name.value,
+      callsign: callsign.value.trim(),
+      mmsi: mmsi.value === "" ? null : Number(mmsi.value),
+    };
+    return change(() => ({ vessel }));
   };
 
   const template = h("select");
@@ -310,7 +316,7 @@ export const createEquipment = () => {
     const added = { ...chosen, enabled: true };
     delete added.id;
     delete added.address;
-    return save([...data.boat.instruments, added]);
+    return save((instruments) => [...instruments, added]);
   };
   const file = h("input", {
     type: "file",

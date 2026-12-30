@@ -8,6 +8,7 @@ import time
 
 import aiohttp
 from aiohttp import web
+from aiohttp.test_utils import TestClient, TestServer
 import pytest
 from test_simulation import Bench
 
@@ -752,3 +753,32 @@ async def test_memory_for_tiles_has_a_limit(service, tiles, monkeypatch):
     for x in range(5):
         await tiles.get("map", 5, x, 1)
     assert [key[2] for key in tiles._tiles] == [2, 3, 4]
+
+
+async def test_memory_for_tiles_has_a_limit_in_bytes(service, tiles, monkeypatch):
+    monkeypatch.setattr("n2ksim.online.tiles._MAX_MEMORY", 2 * len(PNG))
+    for x in (0, 1, 1, 2):
+        await tiles.get("map", 5, x, 1)
+    assert [key[2] for key in tiles._tiles] == [1, 2]
+    assert tiles._memory == 2 * len(PNG)
+
+
+async def test_tile_in_memory_does_not_wait_for_others(service, tiles):
+    await tiles.get("map", 5, 1, 1)
+    async with asyncio.timeout(1):
+        for _ in range(4):
+            await tiles._turn.acquire()
+        assert await tiles.get("map", 5, 1, 1) == PNG
+
+
+async def test_pages_share_one_download(service, tiles):
+    await asyncio.gather(*(tiles.get("map", 5, 1, 1) for _ in range(20)))
+    assert len(service.seen("/map/5/1/1.png")) <= 4
+
+
+async def test_switched_off_map_asks_nothing(service, start):
+    app = await start(allowed=frozenset({"127.0.0.1"}))
+    app.simulator.control({"sea_map": False})
+    async with TestClient(TestServer(app.web.app)) as client:
+        assert (await client.get("/api/tiles/map/5/1/1")).status == 503
+    assert not service.seen("/map/5/1/1.png")

@@ -20,7 +20,7 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `DELETE /api/boat` | de standaard voorbeeldboot |
 | `GET /api/boat/file` | de boot als bestand |
 | `GET /api/ships` | de 300 dichtstbijzijnde schepen |
-| `GET /api/tiles/{map\|seamark}/{z}/{x}/{y}` | een stuk zeekaart, zoom 3 tot 18 |
+| `GET /api/tiles/{map\|seamark}/{z}/{x}/{y}` | een stuk zeekaart, zoom 3 tot 18; status 503 als de zeekaart uitstaat |
 | `PATCH /api/gateway/servers/{1-3}` | `enabled`, `protocol`, `direction`, `max_clients` (1 tot 10) |
 | `PATCH /api/gateway/udp` | `enabled`, `protocol`, `direction`, `targets` (lijst van `host:poort`) |
 | `POST /api/gateway/reset` | de gateway zoals aan boord |

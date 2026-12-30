@@ -22,5 +22,8 @@ tests/test_web.py :: ^localhost:2000$
 tests/test_nmea0183.py :: ^.{0,3}longitude.{0,5}-122\.34583333$
 tests/test_nmea0183.py :: ^.{0,3}latitude.{0,5}47\.58283333$
 
-# The public commit of astral-sh/ruff-action, so that its content can not change.
+# The public commits of the actions, so that their content can not change.
 .github/workflows/ci.yml :: ^4919ec5cf1f49eff[0-9a-f]{24}$
+.github/workflows/*.yml :: ^fbc6f3992d24b796[0-9a-f]{24}$
+.github/workflows/*.yml :: ^a0853c24544627f6[0-9a-f]{24}$
+.github/workflows/*.yml :: ^ece7cb06caefa5ff[0-9a-f]{24}$

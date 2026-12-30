@@ -339,7 +339,7 @@ naar Open Waters. Vul als positie liever niet je eigen ligplaats in. Wil je geen
 alle drie de keuzes bij **Positie en live gegevens** uit.
 
 De kaartbeelden haalt de app zelf op bij OpenStreetMap en OpenSeaMap, alleen als je een pagina met een kaart
-open hebt. Je browser praat dus niet met die diensten, en ze zien het adres van je Home Assistant niet. De app
+open hebt en de zeekaart aanstaat. Je browser praat dus niet met die diensten, en ze zien het adres van je Home Assistant niet. De app
 bewaart een beeld hooguit zeven dagen in het geheugen, en je browser doet dat ook.
 
 ## Foutopsporing
@@ -361,7 +361,7 @@ Dat zijn bij de voorbeeldboot ongeveer drie minuten verkeer, en op een volle bus
 Het logboek staat alleen in het geheugen, dus een herstart wist het. De schakelaar onthoudt zijn stand.
 
 De positie van de gesimuleerde boot staat er ook in. Deel het bestand dus niet als je daar je eigen ligplaats
-hebt ingevuld.
+hebt ingevuld. Heb je een MMSI ingevuld, dan staan naam, roepnaam en MMSI in de bytes van de AIS-berichten.
 
 IP-adressen zijn vervangen door `<ip-1>`, `<ip-2>` enzovoort, en UDP-doelen door hun aantal. Een app op je
 telefoon kan wel zijn echte positie zenden; die staat dan in het bestand.

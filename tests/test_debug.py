@@ -83,3 +83,13 @@ def test_the_log_has_a_limit_and_leaves_the_other_loggers_alone():
     finally:
         debug.detach()
     assert logging.getLogger("n2ksim").level == level
+
+
+async def test_details_of_the_vessel_stay_out_of_the_log(client, application):
+    await client.patch("/api/debug", json={"enabled": True})
+    vessel = {"name": "SECRET NAME", "callsign": "SECRET", "mmsi": 299999999}
+    boat = application.simulator.boat.data | {"vessel": vessel}
+    assert (await client.put("/api/boat", json=boat)).status == 200
+    text = await _download(client)
+    assert "Changes: {" in text
+    assert "SECRET" not in text

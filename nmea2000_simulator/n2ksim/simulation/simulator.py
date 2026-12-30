@@ -130,7 +130,11 @@ class Simulator:
             if self._follows_traffic(entry):
                 # Real vessels come when they are heard, not at a fixed rate.
                 own = self.world.own_ship
-                if own and entry.definition.id in OWN_SHIP_IDS:
+                if (
+                    own
+                    and entry.definition.id in OWN_SHIP_IDS
+                    and not self._bus.is_waiting(key)
+                ):
                     self._transmit(entry, [own])
             elif self._bus.is_waiting(key):
                 # The bus is too busy: no newer value while the last one waits.
@@ -208,7 +212,8 @@ class Simulator:
     def _transmit(self, entry: Entry, ships: Sequence[Target] | None = None) -> None:
         try:
             messages = self.builder.build(entry, ships=ships)
-        except ValueError as err:
+        except (ValueError, TypeError, ArithmeticError) as err:
+            # One bad value must not stop everything else.
             if entry.error is None:
                 _LOGGER.warning("%s can not be sent: %s", entry.definition.key, err)
             entry.error = str(err)

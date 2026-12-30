@@ -76,9 +76,15 @@ class DeviceRegistry:
         before = getattr(self, "_devices", {})
         self.profile = profile
         self._devices: dict[str, Device] = {}
+        addresses = {spec.address for spec in profile.devices}
         for spec in profile.devices:
             device = before.get(spec.key)
-            if device is None or device.spec != spec:
+            if (
+                device is None
+                or device.spec != spec
+                # It gave way to another device, to an address which is now taken.
+                or (device.address != spec.address and device.address in addresses)
+            ):
                 # The address makes the number unique within the profile.
                 device = Device(spec, spec.address, 1000 + spec.address)
             self._devices[spec.key] = device

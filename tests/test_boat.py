@@ -143,6 +143,33 @@ def test_other_devices_keep_their_address(yacht):
     assert yacht.simulator.devices.by_address(7) is plotter
 
 
+def test_added_instruments_never_share_an_id_or_address(yacht):
+    for address in (54, 77, 78):
+        data = yacht.data()
+        data["instruments"].append({"model": "New"})
+        yacht.simulator.set_boat(data)
+        # The user gives it another address, so the first one is free again.
+        data = yacht.data()
+        data["instruments"][-1]["address"] = address + 100
+        yacht.simulator.set_boat(data)
+    # A device which gave way to another one does not keep a taken address.
+    yacht.simulator.devices.by_address(56).address = 90
+    data = yacht.data()
+    data["instruments"].append({"model": "Newest", "address": 90})
+    yacht.simulator.set_boat(data)
+    addresses = [device.address for device in yacht.simulator.devices]
+    assert len(set(addresses)) == len(addresses)
+
+
+def test_ais_field_is_checked_while_no_vessel_is_heard(yacht):
+    yacht.simulator.world.traffic = Traffic()
+    data = yacht.data()
+    item = {"pgn": "129038:aisClassAPositionReport", "fixed": {"sog": "fast"}}
+    data["instruments"].append({"model": "Bad", "pgns": [item]})
+    with pytest.raises(BoatError):
+        yacht.simulator.set_boat(data)
+
+
 def test_a_boat_without_instruments_is_silent(yacht):
     yacht.simulator.set_boat(yacht.data() | {"instruments": []})
     entry = yacht.simulator.catalog.get("127250:vesselHeading")
@@ -197,6 +224,7 @@ def _pgn(**changes):
         {"model": 5},
         {"model": "x" * 33},
         {"model": "two\nlines"},
+        {"model": "\u00e9" * 28},
         {"model": "A", "address": 252},
         {"model": "A", "address": 50},
         {"model": "A", "address": "9"},
@@ -282,6 +310,13 @@ def test_transponder_tells_the_name_with_an_mmsi(yacht, database, codec, live):
     assert _own(yacht, database, codec) == []
 
 
+def test_long_name_fits_after_the_accents_are_gone(yacht):
+    vessel = {"name": "\ufdfa" * 20, "mmsi": 299999999}
+    yacht.simulator.set_boat(yacht.data() | {"vessel": vessel})
+    assert len(yacht.simulator.world.own_ship.name) <= 20
+    yacht.simulator.set_boat(yacht.data())
+
+
 def test_real_boat_with_the_same_mmsi_is_ignored(yacht):
     vessel = {"name": "A", "mmsi": 299999999}
     yacht.simulator.set_boat(yacht.data() | {"vessel": vessel})
@@ -302,6 +337,8 @@ def test_real_boat_with_the_same_mmsi_is_ignored(yacht):
         {"name": "x" * 21},
         {"callsign": "TOO LONG"},
         {"callsign": 5},
+        {"callsign": []},
+        {"callsign": False},
         {"mmsi": 12},
         {"mmsi": "299999999"},
         {"owner": "x"},

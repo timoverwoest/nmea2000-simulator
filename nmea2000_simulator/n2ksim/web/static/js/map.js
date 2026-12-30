@@ -123,6 +123,7 @@ const createTiles = () => {
     element: h("div", { className: `layer ${name}` }),
     images: new Map(),
   }));
+  const broken = new Set();
   let failed = 0;
 
   const load = (layer, key, zoom) => {
@@ -135,7 +136,7 @@ const createTiles = () => {
       height: TILE,
       onerror: () => {
         failed = Date.now();
-        image.hidden = true;
+        broken.add(image);
       },
       onload: () => {
         image.hidden = false;
@@ -154,15 +155,18 @@ const createTiles = () => {
       element.replaceChildren();
       images.clear();
     }
+    broken.clear();
+    failed = 0;
   };
 
   let shownZoom = null;
   const show = ([left, top], width, height, zoom) => {
-    if (zoom !== shownZoom || (failed && Date.now() - failed > RETRY_MS)) {
+    if (zoom !== shownZoom) {
       clear();
-      failed = 0;
       shownZoom = zoom;
     }
+    const retry = failed && Date.now() - failed > RETRY_MS;
+    if (retry) failed = 0;
     const wanted = new Set();
     for (let x = Math.floor(left / TILE); x * TILE < left + width; x += 1) {
       for (let y = Math.floor(top / TILE); y * TILE < top + height; y += 1) {
@@ -171,9 +175,10 @@ const createTiles = () => {
     }
     for (const layer of layers) {
       for (const [key, { image }] of layer.images) {
-        if (!wanted.has(key)) {
+        if (!wanted.has(key) || (retry && broken.has(image))) {
           image.remove();
           layer.images.delete(key);
+          broken.delete(image);
         }
       }
       for (const key of wanted) {
@@ -327,9 +332,14 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
     zoom = next;
     render();
   };
+  let frame = 0;
   const pan = (x, y) => {
     shift = [shift[0] + x, shift[1] + y];
-    render();
+    // A pointer can move several times before the screen shows anything.
+    frame ||= requestAnimationFrame(() => {
+      frame = 0;
+      render();
+    });
   };
   const center = () => {
     shift = [0, 0];

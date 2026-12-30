@@ -17,6 +17,11 @@
 - **Grillige wind.** De windrichting draait nu willekeurig, in minuten en in vlagen. Eerder was het een vaste golf van
   vijf minuten.
 - **Documentatie.** De webinterface heeft links naar de handleiding, en per PGN naar Canboat.
+- **Beveiliging.** Naam, roepnaam en MMSI komen niet als gewijzigde instelling in het debuglogboek. Staat de zeekaart
+  uit, dan haalt ook de app zelf geen kaartbeelden meer op. Het geheugen voor kaartbeelden heeft een grens van 20 MB.
+  De bouwstappen op GitHub staan vast op een commit.
+- **Stabiliteit.** Een geïmporteerde boot wordt strenger gecontroleerd, en één verkeerde waarde legt het zenden niet
+  meer stil. Snel achter elkaar instrumenten aan- of uitvinken gaat niet meer mis.
 
 ## 0.4.0 - 2026-12-30
 

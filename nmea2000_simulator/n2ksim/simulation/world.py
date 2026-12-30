@@ -47,6 +47,8 @@ _WIND_TO_CURRENT = 29
 _LEEWAY_PER_HEEL = 0.2
 _MIN_DEPTH = 0.5
 _BOAT_LENGTH = 11
+# How far the wind turns away from its average.
+_MAX_WIND_TURN = math.radians(15)
 # The rudder needs water flowing past; the sails help a little at a standstill.
 _MIN_FLOW = 1.5 * KNOT
 # How fast the helm turns, and how far an autopilot turns it.
@@ -69,10 +71,6 @@ class Steering(StrEnum):
     KEEP_HEADING = "keep_heading"
     ZIGZAG = "zigzag"
     FIXED_RUDDER = "fixed_rudder"
-
-
-# How far the wind turns away from its average.
-_MAX_WIND_TURN = math.radians(15)
 
 
 @dataclass(slots=True)

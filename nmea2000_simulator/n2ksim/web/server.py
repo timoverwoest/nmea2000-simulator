@@ -50,7 +50,7 @@ _MAX_EXAMPLES = 5
 # More vessels would only make the map slow.
 _MAX_SHIPS = 300
 # Too long for the log, or not meant for a file to share.
-_PRIVATE = {"targets", "text", "instruments"}
+_PRIVATE = {"targets", "text", "instruments", "vessel"}
 # Home Assistant ends the app when stopping takes longer than ten seconds.
 _CLOSE_SECONDS = 2
 _EMPTY_TILE = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'
@@ -502,6 +502,8 @@ class WebServer:
         place = info["layer"], int(info["z"]), int(info["x"]), int(info["y"])
         if not self._online.tiles.exists(*place):
             raise web.HTTPNotFound(text="Unknown tile")
+        if not self._simulator.world.sea_map:
+            raise web.HTTPServiceUnavailable(text="The sea chart is switched off")
         try:
             data = await self._online.tiles.get(*place)
         except TileError as err:
