@@ -174,6 +174,12 @@ seconden zonder nieuw bericht verdwijnen ze.
   "Wind Angle True" uit dit bericht staat er niet bij, omdat afzenders dat veld verschillend vullen.
 - Al het andere staat op het tabblad **Ontvangen**.
 
+**Wijkt een berekende waarde van Signal K af?** De gesimuleerde sensoren hebben geen meetfouten door een scheve
+windmeter, de helling of beweging van de mast, de zeilen (upwash) of een afwijkend log. Een plugin die daarvoor
+corrigeert, zoals [Advanced Wind](https://github.com/Asw1n/advancedwind), geeft hier dus juist een verschil.
+[Speed and Current](https://github.com/Asw1n/speedandcurrent) leert een correctietabel: laat die niet leren van de
+simulator als dezelfde server ook aan boord gaat.
+
 Onderaan het tabblad **Instrumenten** staat welke andere afzenders de laatste twee minuten iets zonden, en welke PGN's.
 
 ## Sturen
