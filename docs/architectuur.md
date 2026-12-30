@@ -18,7 +18,7 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 | --- | --- | --- |
 | `protocol/` | CAN-id's, frames, canboat-database, velden coderen en ontleden | de rest |
 | `simulation/` | bootmodel, waarden, apparaten, planning | netwerk en web |
-| `bus.py` | berichten doorgeven, zenden en ontvangen aan of uit, busbelasting begrenzen | wat erin staat |
+| `bus.py` | de kabel: snelheid, voorrang, buffers, zenden en ontvangen aan of uit | wat erin staat |
 | `gateway/` | bytes op de lijn, clients, wachtrijen | het bootmodel |
 | `web/` | HTTP, WebSocket, toegang | de draadformaten |
 
@@ -35,11 +35,16 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   zin zoals RMC uit meer PGN's bestaat.
 - **Een trage client houdt niets op.** Elke client heeft een eigen wachtrij; is die vol, dan
   vervallen berichten en loopt de teller "Gemist" op.
-- **Begrenzen op één plek.** Elk bericht gaat door `bus.py`. Daar heeft elke richting een eigen budget
-  in bits per seconde, zodat een drukke server de boot niet het zwijgen oplegt. Vaste berichten laten
-  een vijfde van het budget vrij voor netwerkbeheer.
-- **Niet bouwen wat niet weg mag.** Boven de grens maakt de simulator een bericht niet eens aan; dat
-  spaart ook de processor.
+- **De bus is een kabel.** `bus.py` rekent per frame uit hoe lang het onderweg is bij 250 kbit/s. Het
+  laagste CAN-id gaat voor, ook tussen de frames van een lang bericht. Pas na het laatste frame krijgen
+  de deelnemers het bericht. De app werkt de bus elke 5 ms bij, niet per frame; dat spaart de processor.
+- **Elk apparaat heeft een eigen buffer.** Een PGN maakt geen nieuw bericht zolang het vorige nog wacht.
+  De gateway is één apparaat: alle clients delen haar buffer van 1000 frames.
+- **De echo volgt de bus.** Een server krijgt zijn eigen bericht pas met `T` terug als het over de bus is
+  gegaan. Zo staat het in de handleiding van de YDWG-02.
+- **Wat een aanname is.** De handleiding zegt niets over de grootte van de buffer of over een volle bus.
+  De buffer, het afremmen via TCP en de volgorde op prioriteit binnen de gateway zijn onze keuze. Storingen
+  op de kabel (foutframes, een apparaat dat zich afsluit) simuleert de app niet.
 - **De app bewaakt zichzelf.** `watchdog.py` meet het eigen processorgebruik en zet het verkeer uit als
   dat te lang te hoog is. Home Assistant kent daar geen instelling voor.
 - **Na een haperende klok geen inhaalslag.** De planning gaat verder vanaf nu.

@@ -14,7 +14,10 @@ of een Home Assistant voor een boot thuis te testen en te ontwikkelen, via wifi.
 - **Een wifi-gateway zoals aan boord**: drie servers zoals die van een Yacht Devices YDWG-02, met
   NMEA 0183 voor apps op telefoon of tablet en RAW voor Signal K en Home Assistant.
 - **Zenden en ontvangen** hebben elk een eigen knop. Na de installatie staan ze uit.
-- **Bescherming** tegen overbelasting van het netwerk en van je Home Assistant.
+- **De bus werkt als een echte kabel**: 250 kbit/s voor zenden en ontvangen samen, met voorrang op
+  prioriteit.
+- **Een melding als de bus overbelast is**, want dat kan aan boord dan ook gebeuren.
+- **Bescherming** tegen overbelasting van je Home Assistant.
 - **Webinterface** in Home Assistant, in het Nederlands en Engels, met alle instellingen.
 
 ![Schema: een gesimuleerde boot, een gateway met drie servers, en de verbonden apps en servers](docs/images/setup-nl.svg)
@@ -39,6 +42,10 @@ Bij **Overzicht** kies je de uitrusting en stuur je de boot:
 
 ![Het overzicht, met de bediening, het verkeer en de waarden van de boot](docs/images/overview-nl.png)
 
+Is er meer verkeer dan de bus aankan, dan staat er op elke pagina een melding:
+
+![De melding over een overbelaste bus, met de vertraging en de PGN's die waarden missen](docs/images/overload-nl.png)
+
 Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard terug:
 
 ![De instellingen van de drie servers en van UDP](docs/images/connections-nl.png)
@@ -48,9 +55,9 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 | Onderdeel | Stand op 2026-12-30 |
 | --- | --- |
 | Versie | 0.2.0 |
-| Tests | 223 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Tests | 230 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
-| Belasting | gemeten op een Mac: 3 tot 5% van een processorkern met drie clients, 23% als twee clients de app overspoelen; **nog niet gemeten** op een apparaat met Home Assistant |
+| Belasting | gemeten op een Mac: 3 tot 5% van een processorkern met drie clients, 28% als twee clients de app overspoelen; **nog niet gemeten** op een apparaat met Home Assistant |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; **nog niet getest** op een apparaat met Home Assistant |
 | Echte Signal K en Home Assistant | **nog niet getest** |
 | PGN's van de voorbeeldboot | uit de documentatie van de fabrikanten; een deel van de intervallen is een **aanname** |

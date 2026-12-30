@@ -1,7 +1,7 @@
 import { attempt, live, request } from "./api.js";
 import { createConnections } from "./connections.js";
 import { h, setText } from "./dom.js";
-import { getLanguage, setLanguage, t } from "./i18n.js";
+import { getLanguage, number, setLanguage, t } from "./i18n.js";
 import { createOverview } from "./overview.js";
 import { createReceive } from "./receive.js";
 import { createSend } from "./send.js";
@@ -18,6 +18,9 @@ const switches = ["sending", "receiving"].map((name) => [
   name,
   document.getElementById(name),
 ]);
+const notice = document.getElementById("notice");
+const noticeTitle = document.getElementById("notice-title");
+const noticeText = document.getElementById("notice-text");
 const languageSelect = document.getElementById("language");
 const tabList = document.getElementById("tabs");
 const main = document.getElementById("views");
@@ -28,7 +31,35 @@ let tabs = new Map();
 let current = "overview";
 let status = null;
 
+const showNotice = () => {
+  const state = status?.bus.state ?? "calm";
+  notice.hidden = state === "calm";
+  notice.classList.toggle("overloaded", state === "overloaded");
+  if (state === "calm") {
+    setText(noticeTitle, "");
+    return;
+  }
+  const { skipping, examples } = status.bus;
+  const names = examples.join(", ");
+  const rest = skipping - examples.length;
+  const missing = rest > 0 ? t("and_more", { names, rest }) : names;
+  setText(noticeTitle, t(`bus_${state}`));
+  setText(
+    noticeText,
+    [
+      t(`bus_${state}_text`, {
+        load: number(status.traffic.bus_load),
+        delay: number(status.traffic.longest_delay_ms),
+      }),
+      skipping > 0 ? t("bus_skipping", { missing }) : "",
+    ]
+      .filter(Boolean)
+      .join(" ")
+  );
+};
+
 const showStatus = () => {
+  showNotice();
   statusLine.classList.toggle("offline", !status);
   for (const [, button] of switches) button.hidden = !status;
   if (!status) {

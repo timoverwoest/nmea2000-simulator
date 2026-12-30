@@ -14,9 +14,17 @@ const TEXTS = {
     tripped:
       "Stopped: the app used too much of the processor. Switch off PGNs before you start again.",
     protection: "Protection",
+    longest_delay: "Longest delay",
+    and_more: "{names}, and {rest} more",
+    bus_busy: "The bus is busy",
+    bus_busy_text:
+      "Load {load} %, longest delay {delay} ms. On board, there is little room left for more devices or peaks.",
+    bus_overloaded: "The bus is overloaded",
+    bus_overloaded_text:
+      "Load {load} %, longest delay {delay} ms. Messages arrive late or not at all. With this traffic, that can happen on board as well.",
+    bus_skipping: "Missing values now: {missing}.",
     protection_hint:
-      "Above the limit, the simulator skips messages. When the app uses more than {cpu} % of a processor core on average over ten seconds, sending and receiving switch off.",
-    max_load: "Most bus load for each direction",
+      "Sending and receiving share 250 kbit/s, like the cable on board. On a full bus the priority decides, and what waits too long is skipped. When the app uses more than {cpu} % of a processor core on average over ten seconds, sending and receiving switch off.",
     cpu: "Processor core",
     skipped: "Skipped when sending",
     refused: "Refused when receiving",
@@ -197,9 +205,17 @@ const TEXTS = {
     tripped:
       "Gestopt: de app gebruikte te veel van de processor. Zet PGN's uit voordat je weer begint.",
     protection: "Bescherming",
+    longest_delay: "Langste vertraging",
+    and_more: "{names} en nog {rest}",
+    bus_busy: "De bus is druk",
+    bus_busy_text:
+      "Belasting {load} %, langste vertraging {delay} ms. Aan boord is er dan weinig ruimte over voor meer apparaten of pieken.",
+    bus_overloaded: "De bus is overbelast",
+    bus_overloaded_text:
+      "Belasting {load} %, langste vertraging {delay} ms. Berichten komen te laat of helemaal niet aan. Met dit verkeer kan dat aan boord ook gebeuren.",
+    bus_skipping: "Missen nu waarden: {missing}.",
     protection_hint:
-      "Boven de grens slaat de simulator berichten over. Gebruikt de app gemiddeld over tien seconden meer dan {cpu} % van een processorkern, dan gaan zenden en ontvangen uit.",
-    max_load: "Hoogste busbelasting per richting",
+      "Zenden en ontvangen delen 250 kbit/s, zoals de kabel aan boord. Is de bus vol, dan bepaalt de prioriteit wie voorgaat, en vervalt wat te lang wacht. Gebruikt de app gemiddeld over tien seconden meer dan {cpu} % van een processorkern, dan gaan zenden en ontvangen uit.",
     cpu: "Processorkern",
     skipped: "Overgeslagen bij zenden",
     refused: "Geweigerd bij ontvangen",

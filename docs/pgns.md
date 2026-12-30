@@ -29,8 +29,8 @@ voor een fast packet en 5 seconden voor fabrikant-PGN's. De webinterface meldt z
 Netwerkbeheer (zoals 59904, 60928 en 126996) zendt de simulator nooit op een vast interval, want
 dat verstoort het netwerk. De apparaten zenden het op het juiste moment, en je kunt het los zenden.
 
-De **busbelasting** is een schatting voor een echte bus van 250 kbit/s. Over wifi geldt die grens
-niet, maar boven ongeveer 50% is de situatie aan boord niet realistisch meer.
+De **busbelasting** is een schatting. De gesimuleerde bus draagt 250 kbit/s, net als een echte, dus meer
+dan 100% kan niet.
 
 ## De database vernieuwen
 

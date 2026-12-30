@@ -12,7 +12,7 @@ import socket
 import time
 from typing import Any, override
 
-from ..bus import Bus, BusEvent
+from ..bus import GATEWAY, Bus, BusEvent
 from ..protocol.message import Message
 from ..protocol.transport import PacketTypeLookup
 from .formats import StreamDecoder, WireFormat
@@ -27,6 +27,9 @@ _READ_SIZE = 4096
 _WRITE_TIMEOUT = 15
 # More than a full bus in the longest format; a faster client has to wait.
 _READ_BYTES_PER_SECOND = 256 * 1024
+# On a bus which stays full for a second, a message is refused.
+_WAIT_STEPS = 100
+_WAIT_SECONDS = 0.01
 _RESOLVE_SECONDS = 60
 
 
@@ -272,10 +275,18 @@ class TcpGateway(_Gateway[ServerSettings]):
             if not self._listens:
                 continue
             for message in client.decoder.feed(data):
+                await self._wait_for_room()
                 if self._bus.publish(message, client.id):
                     client.received += 1
                 else:
                     client.refused += 1
+
+    async def _wait_for_room(self) -> None:
+        """Slow a busy client down for a while, before its message is refused."""
+        for _ in range(_WAIT_STEPS):
+            if self._bus.has_room(GATEWAY):
+                return
+            await asyncio.sleep(_WAIT_SECONDS)
 
     @staticmethod
     async def _send(client: Client, writer: asyncio.StreamWriter) -> None:
@@ -387,9 +398,10 @@ class UdpGateway(_Gateway[UdpSettings], asyncio.DatagramProtocol):
         """Process a datagram; the last line may lack a line end."""
         if not self._listens:
             return
-        if not self._bus.incoming.has_room():
+        if not self._bus.has_room(GATEWAY):
             # A sender of UDP can not be slowed down: skip the decoding as well.
             self.refused += 1
+            self._bus.refuse()
             return
         messages: list[Message] = self._decoder.feed(data + b"\n")
         for message in messages:

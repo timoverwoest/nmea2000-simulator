@@ -12,7 +12,7 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `GET /api/catalog/{key}` | één PGN met velden en huidige waarden |
 | `PATCH /api/catalog/{key}` | `enabled`, `interval_ms` (50 tot 3600000), `mode`, `overrides` |
 | `POST /api/catalog/{key}/send` | eenmaal zenden; optioneel `{"destination": 255}` |
-| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `max_load` (10 tot 100), `scenario`, `target_heading`, `wind_speed`, `wind_direction`, `depth`, `switches` |
+| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `scenario`, `target_heading`, `wind_speed`, `wind_direction`, `depth`, `switches` |
 | `PATCH /api/gateway/servers/{1-3}` | `enabled`, `protocol`, `direction`, `max_clients` (1 tot 10) |
 | `PATCH /api/gateway/udp` | `enabled`, `protocol`, `direction`, `targets` (lijst van `host:poort`) |
 | `POST /api/gateway/reset` | de gateway zoals aan boord |
@@ -36,7 +36,11 @@ is `both`, `transmit` (alleen naar de client) of `receive`. Bij `nmea0183` kan a
 van PGN-velden staan in de eenheid van canboat, meestal SI.
 
 `protection` in de status toont het processorgebruik (`cpu`), of de app zichzelf heeft gestopt
-(`tripped`), en hoe vaak de grens berichten tegenhield (`skipped` en `refused`). Zenden met `send` of
-`raw` geeft een fout als het zenden uit staat of de grens is bereikt.
+(`tripped`), en hoe vaak de volle bus berichten tegenhield (`skipped` en `refused`). Zenden met `send` of
+`raw` geeft een fout als het zenden uit staat of de bus vol is.
+
+`bus` in de status toont hoe het met de bus gaat: `state` (`calm`, `busy` of `overloaded`), het aantal
+PGN's dat nu waarden mist (`skipping`) en hooguit vijf namen (`examples`). `traffic` bevat ook de langste
+vertraging in milliseconden (`longest_delay_ms`).
 
 Een wijziging geldt helemaal of niet: is één waarde ongeldig, dan verandert er niets.

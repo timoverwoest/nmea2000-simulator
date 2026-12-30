@@ -34,6 +34,7 @@ _LIVE_SECONDS = 0.5
 _MAX_BODY = 256 * 1024
 _MAX_OPTIONS = 300
 _MAX_SOCKETS = 20
+_MAX_EXAMPLES = 5
 # Home Assistant ends the app when stopping takes longer than ten seconds.
 _CLOSE_SECONDS = 2
 _HEADERS = {
@@ -187,6 +188,8 @@ class WebServer:
         """Return everything the overview shows."""
         world = self._simulator.world
         apparent_speed, apparent_angle = world.apparent_wind
+        traffic = self._monitor.statistics()
+        skipping = self._simulator.skipping()
         return {
             "controls": self._simulator.controls(),
             "boat": {
@@ -212,12 +215,20 @@ class WebServer:
                 "water_temperature": world.water_temperature - ZERO_CELSIUS,
                 "air_temperature": world.air_temperature - ZERO_CELSIUS,
             },
-            "traffic": self._monitor.statistics(),
+            "traffic": traffic,
+            "bus": {
+                "state": self._bus.state(traffic["bus_load"]),
+                "skipping": len(skipping),
+                "examples": [
+                    f"{entry.definition.pgn} {entry.definition.description}"
+                    for entry in skipping[:_MAX_EXAMPLES]
+                ],
+            },
             "protection": {
                 "cpu": self._watchdog.cpu,
                 "tripped": self._watchdog.tripped,
-                "skipped": self._bus.outgoing.exceeded,
-                "refused": self._bus.incoming.exceeded,
+                "skipped": self._bus.skipped,
+                "refused": self._bus.refused,
             },
             "enabled": sum(entry.enabled for entry in self._simulator.catalog),
             "gateway": self._gateway.summary(),

@@ -10,8 +10,12 @@
   Assistant (type `text`).
 - **Zenden en ontvangen apart aan of uit.** Twee knoppen vervangen Pauzeren. Na een nieuwe installatie
   staan ze uit.
-- **Bescherming tegen overbelasting.** Een instelbare grens voor de busbelasting, een rem op servers die
-  te veel zenden, en een bewaking die het verkeer stopt als de app te veel van de processor gebruikt.
+- **De bus werkt als een echte kabel.** Zenden en ontvangen delen 250 kbit/s, en de prioriteit bepaalt
+  wie voorgaat. Een volle bus vertraagt berichten of laat ze vervallen, zoals aan boord.
+- **Melding bij een volle bus.** De webpagina waarschuwt als de bus druk of overbelast is, en noemt de
+  vertraging en de PGN's die waarden missen.
+- **Bescherming van Home Assistant.** Een server die te veel zendt, wordt afgeremd. Gebruikt de app te
+  veel van de processor, dan stopt ze zelf met zenden en ontvangen.
 - **Stabieler.** Een te lang bericht verbreekt de verbinding niet meer, een wijziging tijdens het opslaan
   gaat niet meer verloren, en stoppen duurt korter.
 - **Let op bij het bijwerken:** zenden en ontvangen staan na het bijwerken uit. De poorten 60002 en 8881 en de optie UDP-doelen zijn vervallen. Kies het

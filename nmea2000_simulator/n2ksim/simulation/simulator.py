@@ -26,9 +26,10 @@ _LOGGER = logging.getLogger(__name__)
 
 _STEP_SECONDS = 0.1
 _MAX_STEP_SECONDS = 1.0
-_SPREAD_SECONDS = 1.0
+_SPREAD_SECONDS = 3.0
+_SKIP_SECONDS = 5
+_BUS_STEP_SECONDS = 0.005
 _PGN_SWITCH_CONTROL = 127502
-MIN_LOAD = 10
 _SWITCH_STATUS = "127501:binarySwitchBankStatus"
 
 
@@ -57,14 +58,18 @@ class Simulator:
         self.devices = DeviceRegistry(COMPLETE)
         self.network = NetworkManager(database, codec, self.devices, bus.publish)
         self.builder = MessageBuilder(database, codec, self.world, self.devices)
-        self._queue: list[tuple[float, int, str]] = []
+        # When, version, key, and whether the entry repeats.
+        self._queue: list[tuple[float, int, str, bool]] = []
         # Changing an entry invalidates its place in the queue.
         self._versions: dict[str, int] = {}
         self._last_step: float | None = None
         self._next_heartbeat = 0.0
+        # When a PGN last missed its turn, because the bus was too busy.
+        self._skips: dict[str, float] = {}
         self._wake = asyncio.Event()
         self.network.set_transmitted(self.catalog)
         bus.subscribe(self._handle)
+        bus.wake = self._wake.set
 
     # -- Running ----------------------------------------------------------
 
@@ -98,32 +103,56 @@ class Simulator:
         if self._bus.sending and now >= self._next_heartbeat:
             self.network.beat()
             self._next_heartbeat = now + HEARTBEAT_SECONDS
-        while self._queue and self._queue[0][0] <= now:
-            due, version, key = heapq.heappop(self._queue)
+        delay = _STEP_SECONDS
+        while self._queue:
+            due, version, key, repeats = self._queue[0]
+            if due > now:
+                delay = due - now
+                break
             entry = self.catalog.get(key)
-            if entry is None or self._versions.get(key) != version:
+            valid = entry is not None and self._versions.get(key) == version
+            if entry is None or not (valid and self._bus.sending and entry.enabled):
+                heapq.heappop(self._queue)
                 continue
-            if not (self._bus.sending and entry.enabled):
-                continue
-            # Above the limit nothing is built, which saves the processor as well.
-            if self._bus.has_room_for_data():
+            if self._bus.is_waiting(key):
+                # The bus is too busy: no newer value while the last one waits.
+                self._bus.skip()
+                self._skips[key] = now
+            else:
                 self._transmit(entry)
-            # After a delay the schedule continues, without a burst to catch up.
-            following = max(due + entry.interval_ms / 1000, now)
-            heapq.heappush(self._queue, (following, version, key))
-        upcoming = self._queue[0][0] - now if self._queue else _STEP_SECONDS
-        return clamp(upcoming, 0.001, _STEP_SECONDS)
+            if not repeats:
+                heapq.heappop(self._queue)
+                continue
+            # After a long delay the schedule continues, without catching up.
+            interval = entry.interval_ms / 1000
+            missed = int((now - due) / interval)
+            following = due + (missed + 1) * interval
+            heapq.heapreplace(self._queue, (following, version, key, True))
+        # Following every single frame would only cost processor time.
+        delay = min(delay, max(self._bus.advance(), _BUS_STEP_SECONDS))
+        return clamp(delay, 0.001, _STEP_SECONDS)
 
     def _plan(self, entry: Entry) -> None:
         key = entry.definition.key
         self._versions[key] = version = self._versions.get(key, 0) + 1
         if not (self._bus.sending and entry.enabled and entry.periodic):
             return
-        # Spread the start, so that not everything is sent at the same moment.
-        spread = min(entry.interval_ms / 1000, _SPREAD_SECONDS)
-        offset = zlib.crc32(key.encode()) % 1000 / 1000 * spread
-        heapq.heappush(self._queue, (self._clock() + offset, version, key))
+        # Devices do not run in step: every PGN has its own place in the interval.
+        now = self._clock()
+        interval = entry.interval_ms / 1000
+        phase = zlib.crc32(key.encode()) % 1000 / 1000
+        heapq.heappush(self._queue, (now + phase * interval, version, key, True))
+        if interval > _SPREAD_SECONDS:
+            # Do not let the user wait for the first message.
+            first = now + phase * _SPREAD_SECONDS
+            heapq.heappush(self._queue, (first, version, key, False))
         self._wake.set()
+
+    def skipping(self) -> list[Entry]:
+        """Return the PGNs which recently missed their turn."""
+        since = self._clock() - _SKIP_SECONDS
+        self._skips = {key: at for key, at in self._skips.items() if at > since}
+        return [entry for entry in self.catalog if entry.definition.key in self._skips]
 
     def _transmit(self, entry: Entry) -> None:
         try:
@@ -135,16 +164,16 @@ class Simulator:
             return
         entry.error = None
         for message in messages:
-            entry.sent += self._bus.publish(message)
+            entry.sent += self._bus.publish(message, buffer=entry.definition.key)
 
     def _handle(self, event: BusEvent) -> None:
         """React to messages from the connected servers."""
         if event.origin == SIMULATOR:
             return
         message = event.message
-        # One request can lead to an answer of every device.
+        # One request can lead to an answer of every device: not when that is useless.
         if message.pgn != PGN_ISO_REQUEST or (
-            self._bus.sending and self._bus.outgoing.has_room()
+            self._bus.sending and self._bus.has_room()
         ):
             self.network.handle(message)
         if message.pgn == _PGN_SWITCH_CONTROL:
@@ -181,7 +210,7 @@ class Simulator:
         if not self._bus.sending:
             raise SettingsError("Sending is off")
         if not self._bus.publish(message):
-            raise SettingsError("The limit of the bus load has been reached")
+            raise SettingsError("The bus is full or the message is too long")
 
     def update_entry(self, entry: Entry, changes: Mapping[str, Any]) -> None:
         """Change the settings of one PGN, all or nothing."""
@@ -265,11 +294,6 @@ class Simulator:
                     actions.append(
                         lambda state=receiving: setattr(self._bus, "receiving", state)
                     )
-                case "max_load":
-                    load = round(_number(value, key, MIN_LOAD, 100))
-                    actions.append(
-                        lambda percent=load: setattr(self._bus, "max_load", percent)
-                    )
                 case "profile":
                     if value not in list(PROFILES):
                         raise SettingsError(f"Unknown profile: {value}")
@@ -340,7 +364,6 @@ class Simulator:
             "profile": self.devices.profile.key,
             "sending": self._bus.sending,
             "receiving": self._bus.receiving,
-            "max_load": self._bus.max_load,
             "scenario": world.scenario.value,
             "target_heading": round(math.degrees(world.target_heading), 1),
             "wind_speed": round(world.true_wind_speed / KNOT, 1),

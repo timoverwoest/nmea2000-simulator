@@ -14,7 +14,10 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
 - **A Wi-Fi gateway as on board**: three servers like those of a Yacht Devices YDWG-02, with NMEA 0183
   for apps on a phone or tablet and RAW for Signal K and Home Assistant.
 - **Sending and receiving** each have their own switch. After the installation, both are off.
-- **Protection** against overload of the network and of your Home Assistant.
+- **The bus works like a real cable**: 250 kbit/s for sending and receiving together, and the priority
+  decides what goes first.
+- **A warning when the bus is overloaded**, because that can then happen on board as well.
+- **Protection** against overload of your Home Assistant.
 - **Web interface** in Home Assistant, in English and Dutch, with all settings.
 
 ![Diagram: a simulated boat, a gateway with three servers, and the connected apps and servers](docs/images/setup-en.svg)
@@ -40,6 +43,10 @@ Under **Overview**, you choose the equipment and steer the boat:
 
 ![The overview, with the controls, the traffic, and the values of the boat](docs/images/overview-en.png)
 
+When there is more traffic than the bus can carry, every page shows a warning:
+
+![The warning about an overloaded bus, with the delay and the PGNs which miss values](docs/images/overload-en.png)
+
 Under **Connections**, you set up the gateway. **As on board** restores the default:
 
 ![The settings of the three servers and of UDP](docs/images/connections-en.png)
@@ -49,9 +56,9 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 | Part | Status on 2026-12-30 |
 | --- | --- |
 | Version | 0.2.0 |
-| Tests | 223 passed on macOS and in the CI, including real TCP and UDP connections |
+| Tests | 230 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
-| Load | measured on a Mac: 3 to 5% of a processor core with three clients, 23% when two clients flood the app; **not measured yet** on a Home Assistant device |
+| Load | measured on a Mac: 3 to 5% of a processor core with three clients, 28% when two clients flood the app; **not measured yet** on a Home Assistant device |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; **not tested yet** on a Home Assistant device |
 | Real Signal K and Home Assistant | **not tested yet** |
 | PGNs of the example boat | from the documentation of the manufacturers; some intervals are an **assumption** |

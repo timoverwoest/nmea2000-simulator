@@ -88,6 +88,8 @@ async def test_invalid_requests_get_a_readable_answer(
 async def test_raw_message_shows_up_in_the_history(client):
     body = {"pgn": 130000, "data": "01 02", "source": 99}
     assert (await client.post("/api/raw", json=body)).status == 200
+    # The message first has to pass over the bus.
+    await asyncio.sleep(0.3)
     history = await (await client.get("/api/history")).json()
     assert any(item["pgn"] == 130000 for item in history)
     streams = await (await client.get("/api/streams")).json()

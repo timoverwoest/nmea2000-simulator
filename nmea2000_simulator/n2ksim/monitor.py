@@ -41,6 +41,7 @@ class _Second:
     moment: int
     messages: list[int] = field(default_factory=lambda: [0, 0])
     bits: float = 0
+    delay: float = 0
 
 
 class Monitor:
@@ -99,6 +100,7 @@ class Monitor:
         second = self._seconds[-1]
         second.messages[event.received] += 1
         second.bits += event.bits
+        second.delay = max(second.delay, event.delay)
 
     def statistics(self) -> dict[str, Any]:
         """Return the traffic, averaged over the last full seconds."""
@@ -115,6 +117,7 @@ class Monitor:
             / _WINDOW_SECONDS
             / BUS_BITS_PER_SECOND
             * 100,
+            "longest_delay_ms": max((item.delay for item in recent), default=0) * 1000,
         }
 
     def streams(self) -> list[dict[str, Any]]:

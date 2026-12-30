@@ -1,6 +1,7 @@
 """The wire formats, and the servers with real connections."""
 
 import asyncio
+import math
 import re
 
 import pytest
@@ -135,6 +136,21 @@ def test_ebyte_decoder_recovers_from_nonsense(database):
 # -- Real connections -----------------------------------------------------
 
 
+async def _drive(bus) -> None:
+    """Let the bus carry its messages, as the simulator does."""
+    while True:
+        bus.advance()
+        await asyncio.sleep(0.001)
+
+
+async def _silence(application) -> None:
+    """Stop the periodic messages and wait until the bus is empty."""
+    application.simulator.enable_many(None, enabled=False)
+    async with asyncio.timeout(5):
+        while application.bus.advance() < math.inf:
+            await asyncio.sleep(0.01)
+
+
 async def _connect(application, protocol: str = "ydwg_raw"):
     server = application.gateway.servers[1]
     if server.settings.protocol != protocol:
@@ -178,7 +194,7 @@ async def test_client_can_ask_for_product_information(
 
 
 async def test_message_of_one_server_reaches_the_others(application, database):
-    application.simulator.enable_many(None, enabled=False)
+    await _silence(application)
     one_reader, one = await _connect(application)
     third = application.gateway.servers[2]
     await application.gateway.change_server(3, {"enabled": True, "protocol": "ebyte"})
@@ -199,7 +215,7 @@ async def test_message_of_one_server_reaches_the_others(application, database):
 
 
 async def test_two_servers_share_the_wifi_gateway(application):
-    application.simulator.enable_many(None, enabled=False)
+    await _silence(application)
     one_reader, one = await _connect(application)
     two_reader, two = await _connect(application)
     async with asyncio.timeout(5):
@@ -217,7 +233,7 @@ async def test_two_servers_share_the_wifi_gateway(application):
 
 
 async def test_wifi_gateway_refuses_a_fourth_connection(application):
-    application.simulator.enable_many(None, enabled=False)
+    await _silence(application)
     writers = [(await _connect(application))[1] for _ in range(3)]
     async with asyncio.timeout(5):
         while len(application.gateway.servers[1].clients) < 3:
@@ -230,7 +246,7 @@ async def test_wifi_gateway_refuses_a_fourth_connection(application):
 
 
 async def test_direction_limits_the_traffic(application):
-    application.simulator.enable_many(None, enabled=False)
+    await _silence(application)
     server = application.gateway.servers[1]
     line = b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n"
     for direction, received, sent in (("transmit", 0, 1), ("receive", 1, 0)):
@@ -243,6 +259,7 @@ async def test_direction_limits_the_traffic(application):
         await writer.drain()
         await asyncio.sleep(0.2)
         application.bus.publish(_position())
+        await asyncio.sleep(0.1)
         client = server.clients[0]
         assert (client.received, client.sent) == (received, sent)
         writer.close()
@@ -262,15 +279,15 @@ async def test_change_of_a_server_ends_its_connections(application):
     writer.close()
 
 
-async def test_slow_client_does_not_hold_up_the_bus(application, monkeypatch):
-    monkeypatch.setattr(application.bus.outgoing, "has_room", lambda *_: True)
+async def test_slow_client_does_not_hold_up_the_bus(application, database):
     _, writer = await _connect(application)
     gateway = application.gateway.servers[1]
     async with asyncio.timeout(5):
         while not gateway.clients:
             await asyncio.sleep(0.01)
+    event = _event(database, _position())
     for _ in range(5000):
-        application.bus.publish(_position())
+        gateway._forward(event)
     client = gateway.clients[0]
     assert client.dropped >= 2500
     assert client.queue.qsize() <= 2000
@@ -302,6 +319,7 @@ async def test_udp_in_both_directions(database):
         "127.0.0.1",
     )
     await gateway.start()
+    driver = asyncio.create_task(_drive(bus))
     async with asyncio.timeout(5):
         while not gateway._addresses:
             await asyncio.sleep(0.01)
@@ -313,12 +331,13 @@ async def test_udp_in_both_directions(database):
             await asyncio.sleep(0.01)
     assert events[1].message.pgn == 59904
     assert events[1].received
+    driver.cancel()
     await gateway.stop()
     transport.close()
 
 
 async def test_sending_and_receiving_have_their_own_switch(application):
-    application.simulator.enable_many(None, enabled=False)
+    await _silence(application)
     server = application.gateway.servers[1]
     _, writer = await _connect(application)
     async with asyncio.timeout(5):
@@ -338,22 +357,37 @@ async def test_sending_and_receiving_have_their_own_switch(application):
     writer.close()
 
 
-async def test_a_flood_of_one_server_is_limited(application):
-    application.simulator.enable_many(None, enabled=False)
+async def test_a_flood_of_one_server_is_slowed_down(application):
+    await _silence(application)
     server = application.gateway.servers[1]
     _, writer = await _connect(application)
     writer.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n" * 3000)
+    await asyncio.sleep(0.5)
+    client = server.clients[0]
+    # The echo shows what has passed; a real bus carries 1735 of these in a second.
+    assert 500 < client.sent < 1100
+    assert client.received < client.sent + 1100
+    assert client.refused == 0
+    # The boat itself can still send.
+    assert application.bus.has_room()
+    writer.close()
+
+
+async def test_a_full_bus_refuses_after_a_while(application, monkeypatch):
+    monkeypatch.setattr("n2ksim.gateway.server._WAIT_STEPS", 5)
+    monkeypatch.setattr(application.bus, "has_room", lambda *_: False)
+    server = application.gateway.servers[1]
+    _, writer = await _connect(application)
+    writer.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n")
     async with asyncio.timeout(5):
         while not server.clients or not server.clients[0].refused:
             await asyncio.sleep(0.01)
-    # The boat itself keeps its own budget.
-    assert application.bus.publish(_position())
-    assert application.bus.incoming.exceeded >= server.clients[0].refused
+    assert application.bus.refused == 1
     writer.close()
 
 
 async def test_many_new_clients_cause_one_announcement(application):
-    application.simulator.enable_many(None, enabled=False)
+    await _silence(application)
     await asyncio.sleep(0)
     claims = []
     application.bus.subscribe(

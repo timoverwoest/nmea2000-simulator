@@ -11,6 +11,7 @@
   --control-color: #767676;
   --success-color: #2e7d32;
   --error-color: #b3261e;
+  --warning-color: #8a5300;
   --ha-space-1: 4px;
   --ha-space-2: 8px;
   --ha-space-3: 12px;
@@ -39,6 +40,7 @@
     --control-color: #8c8c8c;
     --success-color: #81c784;
     --error-color: #f2b8b5;
+    --warning-color: #ffcc80;
   }
 }
 
@@ -186,6 +188,28 @@ select {
 .tiles dd {
   font-size: var(--ha-font-size-xl);
   font-variant-numeric: tabular-nums;
+}
+
+.notice {
+  margin: var(--ha-space-4) var(--ha-space-4) 0;
+  padding: var(--ha-space-3) var(--ha-space-4);
+  border: 1px solid var(--warning-color);
+  border-inline-start-width: var(--ha-space-2);
+  border-radius: var(--ha-border-radius-md);
+  background: var(--card-background-color);
+}
+
+.notice.overloaded {
+  border-color: var(--error-color);
+}
+
+.notice-title {
+  color: var(--warning-color);
+  font-weight: 500;
+}
+
+.notice.overloaded .notice-title {
+  color: var(--error-color);
 }
 
 .hint {

@@ -32,6 +32,16 @@ class Bench:
         self.bus.subscribe(self.events.append)
         self.simulator = Simulator(database, codec, self.bus, lambda: self.now)
 
+    def publish(self, message, origin="simulator") -> bool:
+        """Publish and wait until the bus is empty again."""
+        accepted = self.bus.publish(message, origin)
+        self.settle()
+        return accepted
+
+    def settle(self) -> None:
+        while (delay := self.bus.advance()) < math.inf:
+            self.now += delay + 1e-6
+
     def entry(self, key):
         return self.simulator.catalog.get(key)
 
@@ -49,8 +59,7 @@ def bench(database, codec) -> Bench:
     return Bench(database, codec)
 
 
-def test_extreme_settings_stay_below_the_limit(bench):
-    bench.simulator.control({"max_load": 50})
+def test_extreme_settings_fill_the_bus_and_no_more(bench):
     bench.simulator.enable_many(None, enabled=True)
     for entry in bench.simulator.catalog:
         if entry.enabled:
@@ -60,16 +69,13 @@ def test_extreme_settings_stay_below_the_limit(bench):
     bench.events.clear()
     bench.run(3)
     load = sum(event.bits for event in bench.events) / 3 / BUS_BITS_PER_SECOND
-    assert 0.4 < load < 0.55
-    assert bench.bus.outgoing.exceeded > 1000
-    # The network management still gets through.
-    bench.events.clear()
-    bench.simulator.network.announce()
-    assert bench.count(60928) == 12
+    assert 0.95 < load < 1.02
+    assert bench.bus.skipped > 1000
 
 
 def test_a_silent_simulator_still_listens(bench):
     bench.simulator.start()
+    bench.settle()
     bench.simulator.control({"sending": False})
     bench.events.clear()
     data = bytes([0]) + b"\x01" + b"\xff" * 6
@@ -84,10 +90,108 @@ def test_a_silent_simulator_still_listens(bench):
 def test_a_flood_of_requests_does_not_become_a_flood_of_answers(bench):
     bench.simulator.enable_many(None, enabled=False)
     request = (126996).to_bytes(3, "little")
-    for _ in range(500):
+    most = 0
+    for _ in range(2000):
         bench.bus.publish(Message(59904, 99, request), "server")
-    answers = bench.count(126996)
-    assert 12 <= answers < 200
+        bench.now += 0.002
+        bench.bus.advance()
+        most = max(most, len(bench.bus._queue))
+    # The bus carries about eleven rounds of answers per second.
+    assert 200 < bench.count(126996) < 600
+    assert most < 1100
+
+
+def test_both_directions_share_the_cable(bench):
+    bench.simulator.start()
+    bench.run(3)
+    bench.events.clear()
+    end = bench.now + 5
+    while bench.now < end:
+        bench.now += min(bench.simulator.advance(), 0.002)
+        for _ in range(10):
+            bench.bus.publish(Message(127250, 99, bytes(8), priority=7), "server")
+    load = sum(event.bits for event in bench.events) / 5 / BUS_BITS_PER_SECOND
+    assert 0.95 < load < 1.02
+    assert bench.bus.refused > 1000
+    # Only the variation has an even lower priority than the flood.
+    variation = bench.entry("127258:magneticVariation")
+    assert variation.interval_ms == 1000
+    assert bench.bus.skipped <= 5
+
+
+def test_a_flood_does_not_stop_what_has_a_higher_priority(bench):
+    bench.simulator.start()
+    bench.run(3)
+    bench.events.clear()
+    request = Message(59904, 99, (126996).to_bytes(3, "little"))
+    position = Message(129025, 99, bytes(8), priority=2)
+    end = bench.now + 5
+    while bench.now < end:
+        bench.now += min(bench.simulator.advance(), 0.002)
+        for _ in range(5):
+            bench.bus.publish(request, "server")
+            bench.bus.publish(position, "server")
+    # Ten times per second; its identifier is lower than that of the flood.
+    assert bench.count(127250) >= 49
+
+
+def test_the_state_of_the_bus(bench):
+    assert [bench.bus.state(load) for load in (7, 50, 90)] == [
+        "calm",
+        "busy",
+        "overloaded",
+    ]
+    bench.bus.skip()
+    assert bench.bus.state(7) == "overloaded"
+    bench.now += 6
+    assert bench.bus.state(7) == "calm"
+
+
+def test_an_overload_names_the_pgns_which_miss_their_turn(bench):
+    entry = bench.entry("127258:magneticVariation")
+    bench.simulator.start()
+    end = bench.now + 5
+    while bench.now < end:
+        bench.now += min(bench.simulator.advance(), 0.002)
+        for _ in range(10):
+            bench.bus.publish(Message(127250, 99, bytes(8), priority=7), "server")
+    assert bench.simulator.skipping() == [entry]
+    assert max(event.delay for event in bench.events) > 0.1
+
+
+def test_the_lowest_identifier_goes_first(bench):
+    long = Message(129029, 1, bytes(43), priority=6)
+    for message in (long, Message(127250, 1, bytes(8), priority=2)):
+        assert bench.bus.publish(message)
+    assert not bench.events
+    # One frame has 131 bits with 64 bits of data, and a tenth for stuffing.
+    frame = 131 * 1.1 / BUS_BITS_PER_SECOND
+    bench.now += frame * 1.5
+    bench.bus.advance()
+    assert [event.message.pgn for event in bench.events] == [127250]
+    # An urgent message passes between the frames of a long one.
+    bench.now += frame * 2
+    bench.bus.advance()
+    assert bench.bus.publish(Message(127251, 1, bytes(8), priority=2))
+    bench.now += frame * 1.5
+    bench.bus.advance()
+    assert [event.message.pgn for event in bench.events] == [127250, 127251]
+    bench.settle()
+    assert bench.events[-1].message is long
+
+
+def test_default_settings_fit_on_the_bus(bench):
+    bench.simulator.start()
+    bench.run(20)
+    assert bench.bus.skipped == 0
+    # Everything at once is only too much during the start.
+    bench.simulator.enable_many(None, enabled=True)
+    bench.run(5)
+    skipped = bench.bus.skipped
+    assert skipped < 50
+    bench.run(60)
+    assert bench.bus.skipped == skipped
+    assert not bench.simulator.skipping()
 
 
 def test_a_message_which_does_not_fit_is_refused(bench):
@@ -464,6 +568,7 @@ def test_change_of_profile_keeps_a_chosen_interval(bench):
 
 def test_devices_of_a_profile_introduce_themselves(bench, database, codec):
     bench.simulator.control({"profile": "example_boat"})
+    bench.settle()
     names = _names(database, codec, bench.events)
     assert names == {50: 135, 51: 229, 52: 229, 53: 229, 55: 229, 56: 381, 57: 717}
 
@@ -502,11 +607,11 @@ def _request(pgn: int, destination: int = 255) -> Message:
 def test_every_device_answers_a_global_request(bench, codec, database):
     for pgn in (60928, 126996, 126998):
         bench.events.clear()
-        bench.bus.publish(_request(pgn), "client")
+        bench.publish(_request(pgn), "client")
         assert bench.count(pgn) == 12
     definition = database.get("126996:productInformation")
     bench.events.clear()
-    bench.bus.publish(_request(126996, 35), "client")
+    bench.publish(_request(126996, 35), "client")
     answer = bench.events[1].message
     assert answer.source == 35
     values = codec.decode(definition, answer.data)
@@ -515,14 +620,14 @@ def test_every_device_answers_a_global_request(bench, codec, database):
 
 
 def test_unknown_request_to_one_device_is_refused(bench):
-    bench.bus.publish(_request(130000), "client")
+    bench.publish(_request(130000), "client")
     assert bench.count(59392) == 0
-    bench.bus.publish(_request(130000, 35), "client")
+    bench.publish(_request(130000, 35), "client")
     assert bench.count(59392) == 1
 
 
 def test_pgn_list_names_what_the_device_sends(bench, codec, database):
-    bench.bus.publish(_request(126464, 36), "client")
+    bench.publish(_request(126464, 36), "client")
     messages = [e.message for e in bench.events if e.message.pgn == 126464]
     definition = database.get("126464:pgnListTransmitAndReceive")
     values = codec.decode(definition, messages[0].data)
@@ -536,14 +641,14 @@ def test_names_are_unique(bench):
 
 
 def test_device_with_the_lower_name_keeps_its_address(bench):
-    bench.bus.publish(Message(60928, 35, b"\xff" * 8), "client")
+    bench.publish(Message(60928, 35, b"\xff" * 8), "client")
     assert bench.simulator.devices.by_address(35).key == "gnss"
     assert [e.message.source for e in bench.events[1:] or bench.events[:1]] == [35]
 
 
 def test_device_with_the_higher_name_moves(bench):
-    bench.bus.publish(Message(60928, 0, bytes(8)), "client")
-    bench.bus.publish(Message(60928, 35, bytes(8)), "client")
+    bench.publish(Message(60928, 0, bytes(8)), "client")
+    bench.publish(Message(60928, 35, bytes(8)), "client")
     device = next(item for item in bench.simulator.devices if item.key == "gnss")
     assert device.address == 1
     entry = bench.entry("129025:positionRapidUpdate")
@@ -554,10 +659,10 @@ def test_switches_follow_a_command(bench, codec, database):
     definition = database.get("127502:switchBankControl")
     data = codec.encode(definition, {"instance": 0, "switch2": 1, "switch3": 0})
     bench.simulator.world.switches[4] = True
-    bench.bus.publish(Message(127502, 100, data), "client")
+    bench.publish(Message(127502, 100, data), "client")
     assert bench.simulator.world.switches[:5] == [False, True, False, False, True]
     assert bench.count(127501) == 1
     # Another switch bank is none of our business.
     data = codec.encode(definition, {"instance": 1, "switch1": 1})
-    bench.bus.publish(Message(127502, 100, data), "client")
+    bench.publish(Message(127502, 100, data), "client")
     assert bench.simulator.world.switches[0] is False

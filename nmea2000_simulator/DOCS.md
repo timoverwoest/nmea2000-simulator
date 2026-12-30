@@ -59,8 +59,16 @@ blijven open als je een knop omzet.
 
 ## Bescherming tegen overbelasting
 
-- **Busbelasting:** elke richting heeft een grens, standaard 80% van een echte bus. Daarboven slaat de
-  simulator berichten over. Bij **Overzicht** stel je de grens in, van 10 tot 100%.
+- **De kabel:** zenden en ontvangen delen 250 kbit/s, zoals aan boord. Er gaat één frame tegelijk over
+  de bus, en het bericht met de hoogste prioriteit gaat voor. Meer dan een echte bus aankan, kan de
+  simulator dus niet zenden of ontvangen.
+- **Volle bus:** een PGN slaat een beurt over zolang zijn vorige bericht nog wacht. Een server via TCP
+  moet langzamer zenden; via UDP vervalt wat niet past. Een server die de bus vult met berichten van
+  hoge prioriteit, verdringt de rest, net als aan boord.
+- **Melding:** bovenaan elke pagina staat een melding als de bus druk is (vanaf 50% belasting) of
+  overbelast (vanaf 90%, of als er de laatste vijf seconden een bericht verviel). Ze noemt de langste
+  vertraging en de PGN's die nu waarden missen. Met hetzelfde verkeer kan dat aan boord ook gebeuren. De
+  grenzen zijn een vuistregel van deze app, geen norm.
 - **Processor:** gebruikt de app gemiddeld over tien seconden meer dan de helft van een processorkern,
   dan gaan zenden en ontvangen uit. Ze blijven uit tot je ze zelf weer aanzet.
 - **Te veel gegevens van een server:** de app leest hooguit 256 kB per seconde per verbinding.
@@ -122,6 +130,7 @@ webinterface is alleen via Home Assistant te openen.
 | Server verbindt niet | De app is gestopt, of adres of poort klopt niet. Zie het logboek van de app. |
 | Verbonden, maar geen gegevens | **Zenden** staat uit, of het formaat of de richting van de server past niet. |
 | Teller "Gemist" loopt op | De server of de wifi is te traag. Zet PGN's uit of verhoog de intervallen. |
-| Teller "Geweigerd" loopt op | De server zendt meer dan de ingestelde busbelasting, of een bericht dat te lang is. |
+| Melding "De bus is overbelast" | Zet PGN's uit, verhoog de intervallen of laat de server minder zenden. |
+| Teller "Geweigerd" loopt op | De bus is te lang vol, of een bericht is te lang. |
 | Zenden en ontvangen zijn vanzelf uitgegaan | De app gebruikte te veel van de processor. Zet PGN's uit en zet de knoppen weer aan. |
 | Teller "Fouten" loopt op | De server zendt een ander formaat dan bij de poort hoort. |

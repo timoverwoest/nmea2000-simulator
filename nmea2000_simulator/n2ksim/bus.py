@@ -1,27 +1,37 @@
-"""The virtual NMEA 2000 bus which connects all parts of the application.
+"""The virtual NMEA 2000 cable which connects all parts of the application.
 
-Every message passes here, so this is also the place which switches sending and
-receiving on or off, and which keeps the traffic within what a real bus carries.
+It behaves like the CAN bus on board. All devices share 250 kbit/s, one frame is
+on the cable at a time, and the frame with the lowest identifier goes first. A
+message arrives when its last frame has passed.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass
+import heapq
+import math
 import time
 
 from .protocol.message import Frame, Message
 from .protocol.transport import Fragmenter
 
 SIMULATOR = "simulator"
+GATEWAY = "gateway"
 BUS_BITS_PER_SECOND = 250_000
-DEFAULT_MAX_LOAD = 80
 # An extended CAN frame has 67 bits besides its data; about one in ten bits is
-# added by bit stuffing. The load is therefore an estimate.
+# added by bit stuffing. The time on the cable is therefore an estimate.
 _FRAME_OVERHEAD_BITS = 67
 _STUFFING = 1.1
-# Periodic data leaves this part of the budget to the network management.
-_RESERVE = 0.2
+# The size of the buffer of one sender: over half a second of a full bus.
+_MAX_WAITING_FRAMES = 1000
+# So long after a loss, the bus still counts as overloaded.
+_LOSS_SECONDS = 5
+# Assumptions: from half full, small messages start to wait noticeably, and above
+# 90 % the messages with a low priority hardly get through.
+_BUSY_PERCENT = 50
+_OVERLOADED_PERCENT = 90
 
 
 @dataclass(frozen=True, slots=True)
@@ -31,6 +41,8 @@ class BusEvent:
     message: Message
     frames: list[Frame]
     origin: str
+    # How long it took from the offer until the last frame had passed.
+    delay: float = 0
 
     @property
     def received(self) -> bool:
@@ -39,91 +51,146 @@ class BusEvent:
 
     @property
     def bits(self) -> float:
-        """Return an estimate of the time on the bus, in bits."""
-        data = sum(len(frame.data) for frame in self.frames)
-        return (_FRAME_OVERHEAD_BITS * len(self.frames) + 8 * data) * _STUFFING
+        """Return an estimate of the time on the cable, in bits."""
+        return sum(map(_frame_bits, self.frames))
 
 
-class Budget:
-    """Limits the traffic in one direction to a number of bits per second."""
+@dataclass(slots=True)
+class _Transfer:
+    """A message of which not all frames have passed."""
 
-    def __init__(self, clock: Callable[[], float]) -> None:
-        """Start with the budget of one second, which is also the most."""
-        self._clock = clock
-        self._last = clock()
-        self.exceeded = 0
-        self.set_load(DEFAULT_MAX_LOAD)
-
-    def set_load(self, percent: float) -> None:
-        """Set the limit as a part of what the bus carries."""
-        self._rate = self._bits = BUS_BITS_PER_SECOND * percent / 100
-
-    def has_room(self, reserve: float = 0) -> bool:
-        """Return whether a message may pass; count it when it may not."""
-        now = self._clock()
-        self._bits = min(self._rate, self._bits + (now - self._last) * self._rate)
-        self._last = now
-        if self._bits > reserve * self._rate:
-            return True
-        self.exceeded += 1
-        return False
-
-    def spend(self, bits: float) -> None:
-        """Take the bits of a message; the last one may cause a small debt."""
-        self._bits -= bits
+    message: Message
+    frames: list[Frame]
+    origin: str
+    buffer: str
+    offered: float
+    passed: int = 0
 
 
 type Listener = Callable[[BusEvent], None]
 
 
 class Bus:
-    """Passes every message on to all listeners, as a real bus does."""
+    """Carries every message to all listeners, at the speed of a real bus."""
 
     def __init__(
         self, fragmenter: Fragmenter, clock: Callable[[], float] = time.monotonic
     ) -> None:
         """Initialize without listeners."""
         self._fragmenter = fragmenter
+        self._clock = clock
         self._listeners: list[Listener] = []
-        self._max_load = DEFAULT_MAX_LOAD
+        # Sorted by CAN identifier, and then by order of arrival.
+        self._queue: list[tuple[int, int, _Transfer]] = []
+        # The number of waiting frames in each buffer.
+        self._waiting: Counter[str] = Counter()
+        self._count = 0
+        self._free = 0.0
         self.sending = True
         self.receiving = True
-        # Separate budgets: a server which floods the bus does not silence the boat.
-        self.outgoing = Budget(clock)
-        self.incoming = Budget(clock)
-
-    @property
-    def max_load(self) -> int:
-        """Return the limit for each direction, as a percentage of a real bus."""
-        return self._max_load
-
-    @max_load.setter
-    def max_load(self, percent: int) -> None:
-        self._max_load = percent
-        self.outgoing.set_load(percent)
-        self.incoming.set_load(percent)
+        self.skipped = 0
+        self.refused = 0
+        self._last_loss = -math.inf
+        # Called when there is something to carry.
+        self.wake: Callable[[], None] = lambda: None
 
     def subscribe(self, listener: Listener) -> None:
         """Add a listener; it must not block."""
         self._listeners.append(listener)
 
-    def has_room_for_data(self) -> bool:
-        """Return whether the simulator may build and send periodic data."""
-        return self.outgoing.has_room(_RESERVE)
+    def _is_on(self, *, received: bool) -> bool:
+        return self.receiving if received else self.sending
 
-    def publish(self, message: Message, origin: str = SIMULATOR) -> bool:
-        """Put a message on the bus; return whether it was allowed."""
-        own = origin == SIMULATOR
-        budget = self.outgoing if own else self.incoming
-        if not (self.sending if own else self.receiving) or not budget.has_room():
+    def has_room(self, buffer: str = SIMULATOR) -> bool:
+        """Return whether a buffer has room for another message."""
+        return self._waiting[buffer] < _MAX_WAITING_FRAMES
+
+    def is_waiting(self, buffer: str) -> bool:
+        """Return whether a buffer holds a message which has not passed yet."""
+        return self._waiting[buffer] > 0
+
+    def skip(self) -> None:
+        """Note that a device had no chance to send a value."""
+        self.skipped += 1
+        self._last_loss = self._clock()
+
+    def refuse(self) -> None:
+        """Note that the full buffer of the gateway cost a message."""
+        self.refused += 1
+        self._last_loss = self._clock()
+
+    def state(self, load: float) -> str:
+        """Return how the bus copes, given its load as a percentage."""
+        if (
+            load >= _OVERLOADED_PERCENT
+            or self._clock() - self._last_loss < _LOSS_SECONDS
+        ):
+            return "overloaded"
+        return "busy" if load >= _BUSY_PERCENT else "calm"
+
+    def publish(
+        self, message: Message, origin: str = SIMULATOR, buffer: str | None = None
+    ) -> bool:
+        """Offer a message to the bus; return whether it was accepted.
+
+        Every sender has its own buffer, so that one can not block another. The
+        gateway is one device on the bus, with one buffer for all its clients.
+        """
+        received = origin != SIMULATOR
+        buffer = buffer or (GATEWAY if received else SIMULATOR)
+        if not self._is_on(received=received):
             return False
         try:
             frames = self._fragmenter.split(message)
         except ValueError:
             # Longer than the bus can carry; only a text format allows it.
+            self.refused += received
             return False
-        event = BusEvent(message, frames, origin)
-        budget.spend(event.bits)
-        for listener in self._listeners:
-            listener(event)
+        if not self.has_room(buffer):
+            if received:
+                self.refuse()
+            return False
+        now = self._clock()
+        if not self._queue:
+            self._free = max(self._free, now)
+        self._count += 1
+        self._waiting[buffer] += len(frames)
+        transfer = _Transfer(message, frames, origin, buffer, now)
+        heapq.heappush(self._queue, (frames[0].can_id.to_int(), self._count, transfer))
+        self.wake()
         return True
+
+    def advance(self) -> float:
+        """Carry what had time to pass; return the time until the next frame."""
+        now = self._clock()
+        while self._queue:
+            transfer = self._queue[0][2]
+            bits = _frame_bits(transfer.frames[transfer.passed])
+            end = self._free + bits / BUS_BITS_PER_SECOND
+            if end > now:
+                return end - now
+            self._free = end
+            transfer.passed += 1
+            if transfer.passed == len(transfer.frames):
+                heapq.heappop(self._queue)
+                self._deliver(transfer)
+        return math.inf
+
+    def _deliver(self, transfer: _Transfer) -> None:
+        self._waiting[transfer.buffer] -= len(transfer.frames)
+        if not self._waiting[transfer.buffer]:
+            del self._waiting[transfer.buffer]
+        event = BusEvent(
+            transfer.message,
+            transfer.frames,
+            transfer.origin,
+            self._free - transfer.offered,
+        )
+        # Switching off also stops what was still waiting.
+        if self._is_on(received=event.received):
+            for listener in self._listeners:
+                listener(event)
+
+
+def _frame_bits(frame: Frame) -> float:
+    return (_FRAME_OVERHEAD_BITS + 8 * len(frame.data)) * _STUFFING
