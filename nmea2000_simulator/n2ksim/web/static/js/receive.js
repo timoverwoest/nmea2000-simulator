@@ -1,6 +1,8 @@
 import { attempt, request } from "./api.js";
 import { field, h, select, setText, showDialog, table } from "./dom.js";
 import { getLanguage, number, t } from "./i18n.js";
+import { cardTitle, pgnLink } from "./links.js";
+import { sourceOf } from "./source.js";
 import { showValue, summarize } from "./values.js";
 
 const MAX_LOG_ROWS = 300;
@@ -39,6 +41,7 @@ const openStream = async (id) => {
         `${t("source")} ${stream.source}, ${t("destination").toLowerCase()} ` +
           `${stream.destination}, ${t("priority").toLowerCase()} ${stream.priority}`
       ),
+      h("p", {}, pgnLink(stream.pgn)),
       bytes,
       table([t("field"), t("value")], body),
     ],
@@ -47,11 +50,16 @@ const openStream = async (id) => {
   );
 };
 
-export const createReceive = () => {
-  const filter = { direction: "received", search: "" };
+// All messages, as the last value of each PGN or as a log.
+export const createTraffic = ({
+  title,
+  direction: chosen = "received",
+  readable: startReadable = false,
+}) => {
+  const filter = { direction: chosen, search: "" };
   const rows = new Map();
   let mode = "latest";
-  let readable = false;
+  let readable = startReadable;
   let frozen = false;
   // What the server sent, so that a filter also works on a frozen view.
   let streams = [];
@@ -66,8 +74,8 @@ export const createReceive = () => {
     [
       t("pgn"),
       t("name"),
-      t("source"),
-      t("direction"),
+      t("address"),
+      t("origin"),
       t("count"),
       t("measured"),
       t("age"),
@@ -80,16 +88,13 @@ export const createReceive = () => {
       t("time"),
       t("pgn"),
       t("name"),
-      t("source"),
+      t("address"),
       t("destination"),
-      t("direction"),
+      t("origin"),
       t("show_data"),
     ],
     log
   );
-
-  const direction = (item) =>
-    item.received ? t("from_servers") : t("from_simulator");
 
   const showData = (cell, item) => {
     cell.className = readable ? "values" : "bytes";
@@ -130,7 +135,7 @@ export const createReceive = () => {
         item.known ? null : h("span", { className: "badge" }, t("unknown_pgn"))
       ),
       h("td", { className: "number" }, String(item.source)),
-      h("td", {}, direction(item)),
+      h("td", {}, sourceOf(item)),
       cells.count,
       cells.interval,
       cells.age,
@@ -189,7 +194,7 @@ export const createReceive = () => {
       h("td", {}, item.name),
       h("td", { className: "number" }, String(item.source)),
       h("td", { className: "number" }, String(item.destination)),
-      h("td", {}, direction(item)),
+      h("td", {}, sourceOf(item)),
       showData(h("td"), item)
     );
 
@@ -252,79 +257,76 @@ export const createReceive = () => {
   );
   const element = h(
     "section",
-    { className: "view" },
+    { className: "card" },
+    cardTitle(title, "zenden-en-ontvangen"),
     h(
-      "section",
-      { className: "card" },
-      h(
-        "div",
-        { className: "row" },
-        field(
-          t("direction"),
-          select(
-            [
-              ["received", t("from_servers")],
-              ["sent", t("from_simulator")],
-              ["all", t("all")],
-            ],
-            filter.direction,
-            (value) => {
-              filter.direction = value;
-              render();
-            }
-          )
-        ),
-        field(
-          t("view"),
-          select(
-            [
-              ["latest", t("latest")],
-              ["log", t("log")],
-            ],
-            mode,
-            (value) => {
-              mode = value;
-              render();
-              refresh();
-            }
-          )
-        ),
-        field(
-          t("show_data"),
-          select(
-            [
-              ["hexadecimal", t("hexadecimal")],
-              ["values", t("values")],
-            ],
-            "hexadecimal",
-            (value) => {
-              readable = value === "values";
-              render();
-            }
-          )
-        ),
-        field(t("search"), search, "field wide"),
-        freeze,
-        h(
-          "button",
-          {
-            type: "button",
-            className: "button",
-            onclick: async () => {
-              await attempt(() => request("DELETE", "streams"));
-              streams = [];
-              history = [];
-              render();
-              refresh();
-            },
-          },
-          t("clear")
+      "div",
+      { className: "row" },
+      field(
+        t("direction"),
+        select(
+          [
+            ["received", t("from_servers")],
+            ["sent", t("from_simulator")],
+            ["all", t("all")],
+          ],
+          filter.direction,
+          (value) => {
+            filter.direction = value;
+            render();
+          }
         )
       ),
-      empty,
-      latestTable,
-      logTable
-    )
+      field(
+        t("view"),
+        select(
+          [
+            ["latest", t("latest")],
+            ["log", t("log")],
+          ],
+          mode,
+          (value) => {
+            mode = value;
+            render();
+            refresh();
+          }
+        )
+      ),
+      field(
+        t("show_data"),
+        select(
+          [
+            ["hexadecimal", t("hexadecimal")],
+            ["values", t("values")],
+          ],
+          readable ? "values" : "hexadecimal",
+          (value) => {
+            readable = value === "values";
+            render();
+          }
+        )
+      ),
+      field(t("search"), search, "field wide"),
+      freeze,
+      h(
+        "button",
+        {
+          type: "button",
+          className: "button",
+          onclick: async () => {
+            await attempt(() => request("DELETE", "streams"));
+            streams = [];
+            history = [];
+            render();
+            refresh();
+          },
+        },
+        t("clear")
+      )
+    ),
+    empty,
+    latestTable,
+    logTable
   );
   logTable.hidden = true;
 
@@ -335,4 +337,9 @@ export const createReceive = () => {
   };
   const hide = () => clearInterval(timer);
   return { element, show, hide };
+};
+
+export const createReceive = () => {
+  const { element, ...traffic } = createTraffic({ title: t("receive") });
+  return { element: h("section", { className: "view" }, element), ...traffic };
 };

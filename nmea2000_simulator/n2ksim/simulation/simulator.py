@@ -15,14 +15,16 @@ from ..bus import SIMULATOR, Bus, BusEvent
 from ..protocol.codec import Codec
 from ..protocol.database import PgnDatabase
 from ..protocol.message import BROADCAST, Message
+from .boat import Boat, BoatError
 from .builder import MessageBuilder
 from .catalog import MAX_INTERVAL_MS, MIN_INTERVAL_MS, Catalog, Entry
 from .devices import HEARTBEAT_SECONDS, PGN_ISO_REQUEST, DeviceRegistry, NetworkManager
 from .polar import Polar, PolarError
-from .profiles import COMPLETE, PROFILES, Profile
-from .providers import AIS_PROVIDERS
+from .profiles import COMPLETE, COMPLETE_KEY, EXAMPLE_BOAT_KEY, PROFILE_KEYS, Profile
+from .providers import AIS_PROVIDERS, OWN_SHIP_IDS
+from .sources import Sources
 from .synthesis import Mode
-from .world import KNOT, SWITCH_COUNT, Scenario, Target, World, clamp
+from .world import KNOT, SWITCH_COUNT, Scenario, Steering, Target, World, clamp
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -60,12 +62,14 @@ class Simulator:
         self.world = World()
         self.catalog = Catalog(database)
         self.catalog.set_defaults(COMPLETE.enabled, COMPLETE.intervals)
+        self.example_boat = self.boat = Boat.default(self.catalog)
         self._ais_entries = [
             entry for entry in self.catalog if entry.definition.id in AIS_PROVIDERS
         ]
         self.devices = DeviceRegistry(COMPLETE)
         self.network = NetworkManager(database, codec, self.devices, bus.publish)
         self.builder = MessageBuilder(database, codec, self.world, self.devices)
+        self.sources = Sources(self.catalog, self.devices, self.world)
         # When, version, key, and whether the entry repeats.
         self._queue: list[tuple[float, int, str, bool]] = []
         # Changing an entry invalidates its place in the queue.
@@ -125,7 +129,9 @@ class Simulator:
                 continue
             if self._follows_traffic(entry):
                 # Real vessels come when they are heard, not at a fixed rate.
-                pass
+                own = self.world.own_ship
+                if own and entry.definition.id in OWN_SHIP_IDS:
+                    self._transmit(entry, [own])
             elif self._bus.is_waiting(key):
                 # The bus is too busy: no newer value while the last one waits.
                 self._bus.skip()
@@ -340,9 +346,9 @@ class Simulator:
                         lambda state=receiving: setattr(self._bus, "receiving", state)
                     )
                 case "profile":
-                    if value not in list(PROFILES):
+                    if value not in PROFILE_KEYS:
                         raise SettingsError(f"Unknown profile: {value}")
-                    profile = PROFILES[value]
+                    profile = COMPLETE if value == COMPLETE_KEY else self.boat.profile
                     actions.append(lambda chosen=profile: self._set_profile(chosen))
                 case "scenario":
                     try:
@@ -352,6 +358,15 @@ class Simulator:
                 case "target_heading":
                     degrees = _number(value, key, 0, 360)
                     assign("target_heading", math.radians(degrees % 360))
+                case "steering":
+                    try:
+                        assign("steering", Steering(value))
+                    except ValueError as err:
+                        raise SettingsError(f"Unknown steering: {value}") from err
+                case "heading_variation":
+                    assign(key, math.radians(_number(value, key, 0, 45)))
+                case "rudder_angle":
+                    assign(key, math.radians(_number(value, key, -35, 35)))
                 case "wind_speed":
                     assign("true_wind_speed", _number(value, key, 0, 60) * KNOT)
                 case "wind_direction":
@@ -365,7 +380,7 @@ class Simulator:
                     assign("performance_variation", _number(value, key, 0, 50) / 100)
                 case "position":
                     actions.append(self._place_action(value))
-                case "real_surroundings" | "real_ais":
+                case "real_surroundings" | "real_ais" | "sea_map":
                     assign(key, _boolean(value, key))
                 case "switches":
                     actions.append(self._switch_action(value))
@@ -377,6 +392,19 @@ class Simulator:
     def set_polar(self, polar: Polar | None) -> None:
         """Sail with another polar diagram, or with the built-in formula."""
         self.world.polar = polar
+
+    def set_boat(self, data: Any) -> None:
+        """Change the instruments of the example boat; None restores them."""
+        boat = self.example_boat if data is None else Boat(data, self.catalog)
+        for entry, measurement in boat.measurements():
+            try:
+                self.builder.check(entry, measurement)
+            except (ValueError, TypeError, ArithmeticError) as err:
+                raise BoatError(f"{entry.definition.key}: {err}") from err
+        self.boat = boat
+        self.world.own_ship = boat.own_ship
+        if self.devices.profile.key == EXAMPLE_BOAT_KEY:
+            self._set_profile(boat.profile, keep_choices=True)
 
     def _place_action(self, value: Any) -> Callable[[], None]:
         if not isinstance(value, list) or len(value) != 2:
@@ -399,11 +427,13 @@ class Simulator:
 
         return action
 
-    def _set_profile(self, profile: Profile) -> None:
+    def _set_profile(self, profile: Profile, *, keep_choices: bool = False) -> None:
         if profile is self.devices.profile:
             return
         self.devices.load(profile)
-        self.catalog.set_defaults(profile.enabled, profile.intervals)
+        self.catalog.set_defaults(
+            profile.enabled, profile.intervals, keep_choices=keep_choices
+        )
         self.network.assign_names()
         self.network.set_transmitted(self.catalog)
         self.network.announce()
@@ -430,6 +460,9 @@ class Simulator:
             "receiving": self._bus.receiving,
             "scenario": world.scenario.value,
             "target_heading": round(math.degrees(world.target_heading), 1),
+            "steering": world.steering.value,
+            "heading_variation": round(math.degrees(world.heading_variation), 1),
+            "rudder_angle": round(math.degrees(world.rudder_angle), 1),
             "wind_speed": round(world.true_wind_speed / KNOT, 1),
             "wind_direction": round(math.degrees(world.true_wind_direction), 1),
             "depth": world.base_depth,
@@ -438,6 +471,7 @@ class Simulator:
             "position": list(world.start),
             "real_surroundings": world.real_surroundings,
             "real_ais": world.real_ais,
+            "sea_map": world.sea_map,
             "switches": list(world.switches),
         }
 
@@ -455,11 +489,18 @@ class Simulator:
             "polar": None
             if polar is None
             else {"name": polar.name, "text": polar.text},
+            # Without changes, a new version of the app can improve the example.
+            "boat": None if self.boat is self.example_boat else self.boat.data,
             "entries": entries,
         }
 
     def import_state(self, state: Mapping[str, Any]) -> None:
         """Restore saved settings; skip what no longer fits the database."""
+        if state.get("boat") is not None:
+            try:
+                self.set_boat(state["boat"])
+            except BoatError as err:
+                _LOGGER.warning("The saved boat is skipped: %s", err)
         controls = state.get("controls")
         for key, value in (controls if isinstance(controls, dict) else {}).items():
             try:

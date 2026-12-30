@@ -2,6 +2,7 @@ import { attempt, request } from "./api.js";
 import { h, setText, table } from "./dom.js";
 import { createGateway } from "./gateway.js";
 import { number, t } from "./i18n.js";
+import { cardTitle } from "./links.js";
 
 const cells = (values) =>
   h(
@@ -26,7 +27,7 @@ const createDebug = () => {
   const element = h(
     "section",
     { className: "card" },
-    h("h2", {}, t("debug")),
+    cardTitle(t("debug"), "foutopsporing"),
     h("p", { className: "hint" }, t("debug_hint")),
     h(
       "div",
@@ -73,7 +74,7 @@ export const createConnections = (info) => {
     h(
       "section",
       { className: "card" },
-      h("h2", {}, t("servers")),
+      cardTitle(t("servers"), "je-servers-en-apps-verbinden"),
       none,
       clientTable
     ),

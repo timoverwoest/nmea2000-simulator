@@ -10,8 +10,9 @@ from ..protocol.database import FieldDef, Group, Layout, PgnDatabase, PgnDef
 from ..protocol.message import BROADCAST, Message
 from ..protocol.transport import FAST_PACKET_MAX, PacketType
 from .catalog import Entry
-from .devices import DeviceRegistry
-from .providers import AIS_PROVIDERS, PROVIDERS
+from .devices import Device, DeviceRegistry
+from .profiles import EVERYTHING, Measurement
+from .providers import AIS_PROVIDERS, OWN_SHIP_IDS, PROVIDERS
 from .synthesis import Mode, Synthesizer, fit
 from .world import Target, World
 
@@ -35,22 +36,48 @@ class MessageBuilder:
         self._devices = devices
         self._synthesizer = Synthesizer(database, world)
 
-    def values(self, entry: Entry) -> list[Values]:
-        """Return the values of each message which the entry sends now."""
-        return self._values(entry, 2, None)
+    def values(self, entry: Entry) -> list[tuple[list[Device], list[Values]]]:
+        """Return who sends the entry now, with the values of each message."""
+        return [
+            (devices, self._values(entry, measurement, 2, None))
+            for measurement, devices in self._groups(entry)
+        ]
+
+    def check(self, entry: Entry, measurement: Measurement) -> None:
+        """Raise when a device can not send this measurement."""
+        self._payloads(entry, measurement, None)
+
+    def _groups(self, entry: Entry) -> list[tuple[Measurement, list[Device]]]:
+        """Return the devices which send the entry, together when they send the same."""
+        groups: list[tuple[Measurement, list[Device]]] = []
+        for device in self._devices.senders_of(entry):
+            measurement = self._devices.profile.measurement(
+                device.key, entry.definition.id
+            )
+            for known, devices in groups:
+                if known == measurement:
+                    devices.append(device)
+                    break
+            else:
+                groups.append((measurement, [device]))
+        # Also without a sender the page can show the values.
+        return groups or [(EVERYTHING, [])]
 
     def _values(
-        self, entry: Entry, repeat: int, ships: Sequence[Target] | None
+        self,
+        entry: Entry,
+        measurement: Measurement,
+        repeat: int,
+        ships: Sequence[Target] | None,
     ) -> list[Values]:
         definition = entry.definition
         partials: list[Values] = [{}]
         if entry.mode is Mode.REALISTIC:
             if definition.id in PROVIDERS:
-                partials = self._devices.profile.select(
-                    definition.id, PROVIDERS[definition.id](self._world)
-                )
+                partials = PROVIDERS[definition.id](self._world)
             elif definition.id in AIS_PROVIDERS:
                 partials = self._ships(definition.id, ships)
+            partials = measurement.select(partials)
         result = []
         for partial in partials:
             values = self._synthesizer.create(definition, entry.mode, repeat, partial)
@@ -71,6 +98,9 @@ class MessageBuilder:
                 if traffic is None
                 else traffic.latest(_SHOWN_SHIPS, class_b=class_b)
             )
+            own = self._world.own_ship
+            if own and definition_id in OWN_SHIP_IDS:
+                ships = [*ships, own]
         return [provide(ship) for ship in ships]
 
     def build(
@@ -83,23 +113,29 @@ class MessageBuilder:
 
         An AIS receiver can limit them to certain vessels.
         """
+        return [
+            self.message(entry.definition, data, device.address, destination)
+            for measurement, devices in self._groups(entry)
+            for data in self._payloads(entry, measurement, ships)
+            for device in devices
+            if device.online
+        ]
+
+    def _payloads(
+        self, entry: Entry, measurement: Measurement, ships: Sequence[Target] | None
+    ) -> list[bytes]:
         definition = entry.definition
         payloads = [
             self._codec.encode(definition, values)
-            for values in self._values(entry, 2, ships)
+            for values in self._values(entry, measurement, 2, ships)
         ]
         fast = definition.packet_type is PacketType.FAST
         if fast and any(len(data) > FAST_PACKET_MAX for data in payloads):
             payloads = [
                 self._codec.encode(definition, values)[:FAST_PACKET_MAX]
-                for values in self._values(entry, 1, ships)
+                for values in self._values(entry, measurement, 1, ships)
             ]
-        return [
-            self.message(definition, data, device.address, destination)
-            for device in self._devices.senders_of(entry)
-            if device.online
-            for data in payloads
-        ]
+        return payloads
 
     @staticmethod
     def message(

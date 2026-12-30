@@ -198,17 +198,26 @@ class Catalog:
         return len(self._entries)
 
     def set_defaults(
-        self, enabled: frozenset[str], intervals: Mapping[str, int]
+        self,
+        enabled: frozenset[str],
+        intervals: Mapping[str, int],
+        *,
+        keep_choices: bool = False,
     ) -> None:
-        """Switch on only these definitions; keep what the user has changed."""
+        """Switch on only these definitions; keep the intervals of the user.
+
+        With ``keep_choices``, a PGN which the user switched on or off stays so.
+        """
         for entry in self:
             definition = entry.definition
             usual = intervals.get(definition.id, default_interval(definition))
             if entry.interval_ms == entry.default_interval_ms:
                 entry.interval_ms = usual
             entry.default_interval_ms = usual
-            entry.default_enabled = entry.definition.id in enabled
-            entry.enabled = entry.default_enabled
+            chosen = keep_choices and entry.enabled != entry.default_enabled
+            entry.default_enabled = definition.id in enabled
+            if not chosen:
+                entry.enabled = entry.default_enabled
 
     def get(self, key: str) -> Entry | None:
         """Return an entry by its key."""

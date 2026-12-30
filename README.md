@@ -10,6 +10,10 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
   boat, and every PGN has its own interval.
 - **Two sets of equipment**: everything, or an example boat with real models of Airmar, Garmin,
   B&G, Raymarine, and Yacht Devices.
+- **Your own boat**: switch instruments on and off, add and change them, or import a JSON file.
+- **A sea chart** with the boat, vectors for speed, current, and wind, and the vessels around it.
+- **Steering**: keep a heading with some variation, zigzag, or a fixed rudder angle.
+- **Origin of each value**: sent by an instrument, received, from the internet, or only calculated.
 - **Your own polar diagram**: load a CSV file, and choose how well the boat is sailed.
 - **Real conditions**: weather, waves, tide, current, depth, and AIS vessels at the place of the simulated
   boat. You can switch them off.
@@ -42,9 +46,12 @@ internet.
 
 ## Web interface
 
-Under **Overview**, you choose the equipment and steer the boat:
+Under **Map**, you see where the boat sails, and where each value comes from:
 
-![The overview, with the controls, the traffic, and the values of the boat](docs/images/overview-en.png)
+![The boat on a sea chart with vectors, and next to it each value with its origin](docs/images/map-en.png)
+
+Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, sea marks ©
+[OpenSeaMap](https://www.openseamap.org/) contributors (CC BY-SA).
 
 When there is more traffic than the bus can carry, every page shows a warning:
 
@@ -58,8 +65,8 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 
 | Part | Status on 2026-12-30 |
 | --- | --- |
-| Version | 0.4.0 |
-| Tests | 346 passed on macOS and in the CI, including real TCP and UDP connections |
+| Version | 0.5.0 |
+| Tests | 439 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Load | measured on a Mac: about 4% of a processor core with three clients, 26% when two clients flood the app; on an Intel NUC with Home Assistant 7 to 8% of a core and 39 MB of memory with only Signal K connected |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; version 0.2.0 runs on an Intel NUC with Home Assistant; **not tested yet** on aarch64 |

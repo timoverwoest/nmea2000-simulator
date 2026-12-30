@@ -1,7 +1,8 @@
 # De uitrusting van de voorbeeldboot
 
 De keuze **Voorbeeldboot** op het tabblad Overzicht bootst een zeiljacht met deze apparaten
-na. Ze staan in `EXAMPLE_BOAT` in `nmea2000_simulator/n2ksim/simulation/profiles.py`.
+na. Ze staan in [example_boat.json](../nmea2000_simulator/n2ksim/data/example_boat.json). Op het tabblad
+Instrumenten kun je ze aanpassen, zie [DOCS.md](../nmea2000_simulator/DOCS.md#de-voorbeeldboot-aanpassen).
 
 | Apparaat | Naam in de simulator | Adres | PGN's |
 | --- | --- | --- | --- |
@@ -158,12 +159,6 @@ simulator doet dat standaard niet.
 ## Aanpassen aan een echte boot
 
 Open aan boord in Signal K de databrowser en noteer per bron het PGN en het interval. Neem ook de
-naam, de fabrikantcode en de apparaatfunctie over. Pas daarna `EXAMPLE_BOAT` aan:
-
-- `devices`: de apparaten, met klasse, functie en fabrikantcode;
-- `by_pgn`: welk apparaat welk PGN zendt;
-- `enabled`: welke PGN's standaard aan staan;
-- `also`: een tweede apparaat dat dezelfde meting zendt;
-- `intervals`: hoe vaak, als dat afwijkt van canboat;
-- `fixed`: velden die het apparaat anders vult of niet meet;
-- `only`: welke metingen van een PGN het apparaat zendt, zoals alleen schijnbare wind.
+naam, de fabrikantcode, de apparaatklasse en de apparaatfunctie over. Vul ze in bij
+**Instrumenten**, of in een geëxporteerd bestand. De sleutels staan in
+[DOCS.md](../nmea2000_simulator/DOCS.md#importeren-en-exporteren).

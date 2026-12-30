@@ -46,6 +46,12 @@ _WIND_TO_CURRENT = 29
 # A yacht slips a few degrees sideways when it heels.
 _LEEWAY_PER_HEEL = 0.2
 _MIN_DEPTH = 0.5
+_BOAT_LENGTH = 11
+# The rudder needs water flowing past; the sails help a little at a standstill.
+_MIN_FLOW = 1.5 * KNOT
+# How fast the helm turns, and how far an autopilot turns it.
+_HELM_RATE = math.radians(15)
+_MAX_PILOT_RUDDER = math.radians(20)
 
 
 class Scenario(StrEnum):
@@ -55,6 +61,30 @@ class Scenario(StrEnum):
     ANCHORED = "anchored"
     SAILING = "sailing"
     MOTORING = "motoring"
+
+
+class Steering(StrEnum):
+    """How the boat is steered under way."""
+
+    KEEP_HEADING = "keep_heading"
+    ZIGZAG = "zigzag"
+    FIXED_RUDDER = "fixed_rudder"
+
+
+@dataclass(slots=True)
+class _Wander:
+    """A value which drifts between -1 and 1, slowly and at random."""
+
+    value: float = 0
+    _goal: float = 0
+    _until: float = 0
+
+    def step(self, now: float, seconds: float, chance: random.Random) -> None:
+        """Move on, and choose another goal now and then."""
+        if now >= self._until:
+            self._goal = chance.uniform(-1, 1)
+            self._until = now + chance.uniform(10, 40)
+        self.value += (self._goal - self.value) * (1 - math.exp(-seconds / 8))
 
 
 @dataclass(slots=True)
@@ -87,6 +117,8 @@ class Target:
     # Days since 1970 and seconds; None is unknown.
     arrival: tuple[int, int] | None = None
     real: bool = False
+    # The boat itself, as its own transponder tells it.
+    own: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -128,6 +160,10 @@ class World:
 
     # The wishes of the person at the controls.
     target_heading: float = math.radians(60)
+    steering: Steering = Steering.KEEP_HEADING
+    # How far the heading may swing to each side, and the rudder to starboard.
+    heading_variation: float = math.radians(3)
+    rudder_angle: float = math.radians(10)
     true_wind_speed: float = 14 * KNOT
     true_wind_direction: float = math.radians(330)
     base_depth: float = 4.5
@@ -142,7 +178,9 @@ class World:
     # above and the simulated vessels.
     real_surroundings: bool = True
     real_ais: bool = True
+    sea_map: bool = True
     traffic: Traffic | None = None
+    own_ship: Target | None = None
     conditions: Conditions = Conditions()
     # The depth on the chart, at the lowest astronomical tide; negative falls dry.
     sounding: float | None = None
@@ -192,9 +230,9 @@ class World:
     targets: list[Target] = field(default_factory=_targets)
     _random: random.Random = field(init=False, repr=False)
     _gust: float = field(default=0, init=False, repr=False)
-    _form: float = field(default=0, init=False, repr=False)
-    _form_goal: float = field(default=0, init=False, repr=False)
-    _form_until: float = field(default=0, init=False, repr=False)
+    _form: _Wander = field(default_factory=_Wander, init=False, repr=False)
+    _yaw: _Wander = field(default_factory=_Wander, init=False, repr=False)
+    _zigzag_side: int = field(default=1, init=False, repr=False)
     _wave_phase: float = field(default=0, init=False, repr=False)
     _track: float = field(default=0, init=False, repr=False)
 
@@ -213,6 +251,11 @@ class World:
     def engine_running(self) -> bool:
         """Return whether the engine runs."""
         return self.engine_rpm > 0
+
+    @property
+    def ships(self) -> list[Target]:
+        """Return the vessels which the AIS receiver knows."""
+        return self.targets if self.traffic is None else self.traffic.ships
 
     @property
     def current(self) -> tuple[float, float]:
@@ -303,7 +346,9 @@ class World:
     @property
     def performance_now(self) -> float:
         """Return the part of the polar speed which the yacht reaches now."""
-        return max(0.0, self.performance + self.performance_variation * self._form)
+        return max(
+            0.0, self.performance + self.performance_variation * self._form.value
+        )
 
     @property
     def polar_speed(self) -> float:
@@ -346,7 +391,7 @@ class World:
         self.time += seconds
         self._step_wind(seconds)
         self._step_steering(seconds)
-        self._step_form(seconds)
+        self._form.step(self.time, seconds, self._random)
         self._step_speed(seconds)
         self._step_motion(seconds)
         self._step_position(seconds)
@@ -378,17 +423,40 @@ class World:
             self.rudder = self.rate_of_turn = 0
             return
         if self.scenario is Scenario.ANCHORED:
+            # The wind and the current turn the boat, not the rudder.
+            self.rudder = 0
             swing = math.radians(18) * math.sin(self.time / 40)
             error = angle_between(self.heading, self._anchored_direction() + swing)
+            wanted_rate = clamp(0.25 * error, -math.radians(6), math.radians(6))
         else:
-            yaw = math.radians(3) * math.sin(self.time / 11)
-            error = angle_between(self.heading, self.target_heading + yaw)
-        limit = math.radians(30)
-        self.rudder = clamp(1.2 * error - 2.5 * self.rate_of_turn, -limit, limit)
-        wanted_rate = clamp(0.25 * error, -math.radians(6), math.radians(6))
+            self._yaw.step(self.time, seconds, self._random)
+            helm = _HELM_RATE * seconds
+            self.rudder += clamp(self._helm() - self.rudder, -helm, helm)
+            # A boat turns faster with more speed and more rudder.
+            flow = max(self.speed_water, _MIN_FLOW)
+            wanted_rate = flow / _BOAT_LENGTH * self.rudder
         blend = 1 - math.exp(-seconds / 1.5)
         self.rate_of_turn += (wanted_rate - self.rate_of_turn) * blend
         self.heading = wrap(self.heading + self.rate_of_turn * seconds)
+
+    def _helm(self) -> float:
+        """Return the rudder angle which the helmsman wants."""
+        if self.steering is Steering.FIXED_RUDDER:
+            return self.rudder_angle
+        if self.steering is Steering.ZIGZAG:
+            # The zigzag test of ship trials: the rudder goes to the other side as
+            # soon as the heading is far enough from the base course.
+            error = angle_between(self.heading, self.target_heading)
+            if abs(error) >= self.heading_variation:
+                self._zigzag_side = 1 if error > 0 else -1
+            return self._zigzag_side * abs(self.rudder_angle)
+        wanted = self.target_heading + self.heading_variation * self._yaw.value
+        error = angle_between(self.heading, wanted)
+        return clamp(
+            1.2 * error - 2.5 * self.rate_of_turn,
+            -_MAX_PILOT_RUDDER,
+            _MAX_PILOT_RUDDER,
+        )
 
     def _anchored_direction(self) -> float:
         """Return where a boat at anchor points: into the wind and the current."""
@@ -398,13 +466,6 @@ class World:
         north = wind * math.cos(self.wind_direction) - north * self.current_drift
         east = wind * math.sin(self.wind_direction) - east * self.current_drift
         return math.atan2(east, north)
-
-    def _step_form(self, seconds: float) -> None:
-        """Let the performance wander, always within its limits."""
-        if self.time >= self._form_until:
-            self._form_goal = self.noise(1)
-            self._form_until = self.time + self._random.uniform(10, 40)
-        self._form += (self._form_goal - self._form) * (1 - math.exp(-seconds / 8))
 
     def _step_speed(self, seconds: float) -> None:
         wanted = 0.0

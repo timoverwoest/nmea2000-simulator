@@ -97,12 +97,18 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
 
 ## De webinterface
 
+Bij de meeste onderdelen staat rechtsboven **Uitleg**, een link naar het juiste stuk van deze handleiding.
+Onderaan elke pagina staan links naar de overige documentatie. Bij elk PGN staat een link naar de
+beschrijving van Canboat.
+
 - **Overzicht:** kies de uitrusting en het scenario, stuur de boot, verander wind en diepte, en
-  bedien het schakelpaneel.
+  bedien het schakelpaneel. Een kleine kaart toont waar de boot is.
   - *Alles*: twaalf algemene apparaten met 37 PGN's, van motor en accu's tot AIS.
   - *Voorbeeldboot*: acht apparaten van Airmar, Garmin, B&G, Raymarine en Yacht Devices, met log,
     diepte, helling, trim, watertemperatuur, wind, kompas, roer, gps en AIS. De windmeter zendt alleen
     schijnbare wind; ware wind moet de server zelf berekenen.
+- **Kaart:** de boot op een zeekaart, met alle verzonden en ontvangen gegevens.
+- **Instrumenten:** de voorbeeldboot aanpassen, importeren en exporteren.
 - **Zenden:** alle PGN's, met zoeken en filteren. Per PGN zet je het zenden aan of uit, en stel je
   het interval in. Klik op de naam om velden vast te zetten, of om het hele bereik te doorlopen.
   Onderaan zend je je eigen bytes.
@@ -112,6 +118,131 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
   foutopsporing.
 
 Instellingen blijven bewaard na een herstart. De boot begint dan weer op de gekozen positie.
+
+## De kaart
+
+De kaart van OpenStreetMap en OpenSeaMap toont de boot, de gevaren route en de schepen van AIS. Vanuit de boot
+lopen deze vectoren:
+
+| Vector | Betekenis |
+| --- | --- |
+| Door het water, groen | koers voorligging met verlijering, en de snelheid van het log |
+| Stroming, blauw | waar het water heen gaat; begint aan de punt van de groene |
+| Over de grond, rood | grondkoers en snelheid; de som van de vorige twee |
+| Ware wind, paars | waait naar de boot toe |
+| Schijnbare wind, paars gestreept | zoals gevoeld aan boord |
+
+De lengte hoort bij de snelheid, niet bij een afstand op de kaart. Zeer hoge snelheden worden korter getekend.
+
+- **Verschuiven en zoomen:** sleep de kaart, of gebruik de knoppen, de pijltjestoetsen en plus en min. Met
+  ◎ volgt de kaart de boot weer.
+- **Schepen:** hooguit de 300 dichtstbijzijnde. Houd de muis stil op een schip voor de naam.
+- **Alle gegevens:** onder de kaart staat elk PGN dat is verzonden of ontvangen, met leesbare waarden.
+- **Zonder kaartbeeld** blijven de boot en de vectoren zichtbaar. Zet **Zeekaart van OpenStreetMap en
+  OpenSeaMap** bij **Positie en live gegevens** uit als je geen kaartbeeld wilt ophalen.
+
+Gebruik de kaart nooit om te navigeren.
+
+## Waar een waarde vandaan komt
+
+De app rekent een hele boot uit, ook wat jouw instrumenten niet meten. Daarom staat bij elke waarde en elk bericht
+de herkomst:
+
+| Label | Betekenis |
+| --- | --- |
+| Verzonden | een instrument van de boot zendt het over het netwerk; de naam staat erachter |
+| Ontvangen | het komt van een verbonden server of app |
+| Internet | het volgt uit live weer, zee, getij, diepte of AIS |
+| Berekend | alleen de simulator kent het; geen instrument van deze boot zendt het |
+
+Labels kunnen samen voorkomen: de diepte komt van internet, en de dieptemeter zendt hem. Ware wind heeft bij de
+voorbeeldboot alleen het label Internet, want de windmeter zendt alleen de schijnbare wind.
+
+Waarden waarvoor de boot geen instrument heeft en die ook niet van internet komen, staan niet in het overzicht. Bij de
+voorbeeldboot zijn dat motor, accu, brandstof, drinkwater en het schakelpaneel. Voeg een instrument toe dat ze zendt,
+en ze verschijnen.
+
+## Sturen
+
+Kies onder zeil of op de motor hoe de boot stuurt:
+
+| Manier | Wat er gebeurt |
+| --- | --- |
+| Koers houden | De stuurman houdt de koers en dwaalt daar willekeurig omheen, binnen de **variatie op de koers** (0 tot 45°). Bij 0 vaart de boot kaarsrecht. |
+| Slingeren | Het roer staat op de **roerhoek** en gaat naar de andere kant zodra de koers zover afwijkt als de variatie. Zo test een werf hoe een schip stuurt. |
+| Vast roer | Het roer blijft op de **roerhoek** staan (35° bakboord tot 35° stuurboord), dus de boot vaart rondjes. |
+
+De roerhoek bepaalt hoe snel de boot draait: twee keer zoveel roer of snelheid is twee keer zo snel. Koers,
+draaisnelheid, roerstand, wind en positie veranderen samen mee. Bij slingeren schiet de koers iets door
+voordat hij omkeert. De formule is die van een gemiddeld jacht van 11 meter; een echte boot kan anders draaien.
+
+Afgemeerd en voor anker doet het roer niets.
+
+## De voorbeeldboot aanpassen
+
+Kies in het **Overzicht** de uitrusting *Voorbeeldboot* en open **Instrumenten**.
+
+- **Aan en uit:** haal het vinkje weg, en het instrument verdwijnt van het netwerk. Zendt een ander instrument
+  hetzelfde, zoals een tweede gps, dan blijft die dat doen.
+- **Toevoegen:** kies een voorbeeld, zoals een motor of een accumonitor, of begin met een leeg instrument. De
+  app kiest een vrij adres.
+- **Wijzigen:** kies de naam. Je stelt model, fabrikant, adres en PGN's in, en hoe vaak hij een PGN zendt. Een
+  leeg interval is het gewone. Zenden twee instrumenten hetzelfde PGN, dan geldt het kortste interval voor
+  allebei.
+- **Naam:** elk model begint met SIM, zodat niemand het voor een echt apparaat aanziet.
+
+Wat je onder **Zenden** zelf aan- of uitzet, blijft zo als je een instrument wijzigt. Een PGN dat geen enkel
+instrument kent, komt van de plotter, of anders van het eerste instrument.
+
+### Naam, roepnaam en MMSI
+
+De app begint met algemene gegevens: SIM YACHT, roepnaam SIM en geen MMSI. Vul je bij **Schip** een MMSI in, dan
+meldt de AIS700 naam, roepnaam en MMSI als gegevens van het eigen schip, zoals een echte transponder. Gebruik
+dezelfde MMSI als in Signal K; bij een andere MMSI ziet Signal K een tweede boot. Accenten vallen weg, want AIS kent ze niet.
+
+Signal K toont ook zonder deze app een naam en roepnaam: die uit zijn eigen serverinstellingen.
+
+Deze gegevens wijzen naar jou. Ze staan alleen in de opslag van de app, in een geëxporteerd bestand en mogelijk in
+het foutopsporingslog. Haal ze eruit voordat je zo'n bestand deelt.
+
+### Importeren en exporteren
+
+**Exporteren** geeft een JSON-bestand met de hele boot. **Importeren** vervangt de huidige boot; klopt er iets
+niet, dan verandert er niets en zegt de app wat er mis is. **Voorbeeldboot herstellen** zet de standaard terug.
+
+```json
+{
+  "format": "nmea2000-simulator-boat",
+  "version": 1,
+  "vessel": { "name": "MIJN BOOT", "callsign": "", "mmsi": null },
+  "instruments": [
+    {
+      "model": "Windmeter",
+      "manufacturer": 229,
+      "address": 51,
+      "pgns": [
+        { "pgn": "130306:windData", "interval_ms": 200, "only": { "reference": [2] } }
+      ]
+    }
+  ]
+}
+```
+
+| Sleutel | Betekenis |
+| --- | --- |
+| `vessel` | naam (hooguit 20 tekens), roepnaam (hooguit 7) en MMSI (of `null`) van het schip |
+| `model` | de naam, hooguit 32 tekens; verplicht |
+| `id`, `address` | verschillend per instrument; zonder kiest de app ze |
+| `enabled` | `false` haalt het instrument, of een PGN, van het netwerk |
+| `manufacturer`, `device_class`, `device_function` | de codes van NMEA 2000 |
+| `heartbeat` | of het instrument elke minuut een heartbeat zendt |
+| `pgn` | nummer en Canboat-id, zoals in de lijst van de app |
+| `interval_ms` | 50 tot 3600000; zonder geldt het gewone interval |
+| `only` | welke meting, bijvoorbeeld `reference` 2 voor alleen schijnbare wind |
+| `fixed` | velden met een vaste waarde; `null` is "niet beschikbaar" |
+
+`only` en `fixed` stel je alleen in het bestand in. De polar, de positie en wat je onder **Zenden** hebt
+gewijzigd, staan er niet in.
 
 ## Zeilen met een polar
 
@@ -151,8 +282,7 @@ echte omstandigheden op die plek op:
 
 - **De golven** laten de boot rollen, stampen en rijzen, afhankelijk van hun hoogte, periode en richting.
 - **Wind en diepte** kun je niet zelf kiezen zolang er live gegevens zijn. Zet **Echt weer, zee, getij en
-  diepte**
-  uit om dat wel te doen.
+  diepte** uit om dat wel te doen.
 - **Zonder verbinding** gelden de laatste waarden, en anders je eigen instellingen. De app probeert het
   steeds minder vaak opnieuw, tot eens per kwartier.
 - **De diepte** is de kaartdiepte plus het getij, van het wateroppervlak tot de bodem. Is de kaartdiepte
@@ -206,7 +336,11 @@ webinterface is alleen via Home Assistant te openen.
 Voor live gegevens gaat de **gesimuleerde** positie naar Open-Meteo, EMODnet en Open Waters. Die diensten
 zien daarbij het IP-adres van je internetverbinding, zoals elke website. Je contactadres en token gaan alleen
 naar Open Waters. Vul als positie liever niet je eigen ligplaats in. Wil je geen verkeer naar internet, zet dan
-beide keuzes bij **Positie en live gegevens** uit.
+alle drie de keuzes bij **Positie en live gegevens** uit.
+
+De kaartbeelden haalt de app zelf op bij OpenStreetMap en OpenSeaMap, alleen als je een pagina met een kaart
+open hebt. Je browser praat dus niet met die diensten, en ze zien het adres van je Home Assistant niet. De app
+bewaart een beeld hooguit zeven dagen in het geheugen, en je browser doet dat ook.
 
 ## Foutopsporing
 
@@ -244,4 +378,6 @@ telefoon kan wel zijn echte positie zenden; die staat dan in het bestand.
 | Zenden en ontvangen zijn vanzelf uitgegaan | De app gebruikte te veel van de processor. Zet PGN's uit en zet de knoppen weer aan. |
 | Bij AIS staat "Vul een contactadres in" | Zie [Echte schepen](#echte-schepen). Start de app daarna opnieuw. |
 | Live gegevens: "Geen verbinding" | Home Assistant heeft geen internet, of de dienst werkt niet. De reden staat in het logboek van de app. |
+| De zeekaart ontbreekt | Home Assistant heeft geen internet, of de kaartdienst werkt niet. De app probeert het na een minuut opnieuw. |
+| Importeren wordt geweigerd | De melding noemt het instrument, het PGN of de sleutel die niet klopt. |
 | Teller "Fouten" loopt op | De server zendt een ander formaat dan bij de poort hoort. |

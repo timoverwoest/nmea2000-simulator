@@ -2,6 +2,7 @@
 import { control } from "./controls.js";
 import { field, h, setText } from "./dom.js";
 import { t } from "./i18n.js";
+import { cardTitle } from "./links.js";
 
 const SOURCES = ["weather", "sea", "tide", "depth", "ais"];
 
@@ -52,7 +53,9 @@ export const createPlace = () => {
     field(t("longitude"), longitude),
     h("button", { type: "submit", className: "button" }, t("position_set"))
   );
-  const switches = ["real_surroundings", "real_ais"].map(createSwitch);
+  const switches = ["real_surroundings", "real_ais", "sea_map"].map(
+    createSwitch
+  );
   const states = SOURCES.map((name) => {
     const value = h("dd", {}, "–");
     const row = h("div", {}, h("dt", {}, t(`live_${name}`)), value);
@@ -62,7 +65,7 @@ export const createPlace = () => {
   const element = h(
     "section",
     { className: "card" },
-    h("h2", {}, t("place")),
+    cardTitle(t("place"), "positie-en-live-gegevens"),
     h("p", { className: "hint" }, t("place_hint")),
     form,
     switches.map((item) => item.element),

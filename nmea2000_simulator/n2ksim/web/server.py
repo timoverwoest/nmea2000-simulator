@@ -6,6 +6,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 import contextlib
 from datetime import datetime
+import heapq
 import json
 import logging
 import math
@@ -21,16 +22,18 @@ from ..debug import DebugLog, render
 from ..gateway.manager import GatewayManager
 from ..monitor import Monitor
 from ..online.service import Online
+from ..online.tiles import KEEP_SECONDS, TileError
 from ..protocol.codec import Codec
 from ..protocol.database import FieldDef, PgnDatabase, PgnDef
 from ..protocol.describe import describe
 from ..protocol.message import BROADCAST, Message
 from ..protocol.transport import FAST_PACKET_MAX, FRAME_SIZE, PacketType
+from ..simulation.boat import generic_instruments
 from ..simulation.catalog import Category, Entry
 from ..simulation.polar import Polar
-from ..simulation.profiles import PROFILES
+from ..simulation.profiles import PROFILE_KEYS
 from ..simulation.simulator import Simulator
-from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario
+from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario, Steering, distance
 from ..store import Store
 from ..watchdog import MAX_CPU_PERCENT, Watchdog
 
@@ -44,10 +47,13 @@ _MAX_BODY = 256 * 1024
 _MAX_OPTIONS = 300
 _MAX_SOCKETS = 20
 _MAX_EXAMPLES = 5
+# More vessels would only make the map slow.
+_MAX_SHIPS = 300
 # Too long for the log, or not meant for a file to share.
-_PRIVATE = {"targets", "text"}
+_PRIVATE = {"targets", "text", "instruments"}
 # Home Assistant ends the app when stopping takes longer than ten seconds.
 _CLOSE_SECONDS = 2
+_EMPTY_TILE = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'
 _HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -115,6 +121,15 @@ class WebServer:
                 web.patch("/api/controls", self._change_controls),
                 web.put("/api/polar", self._change_polar),
                 web.delete("/api/polar", self._remove_polar),
+                web.get("/api/boat", self._boat),
+                web.put("/api/boat", self._change_boat),
+                web.delete("/api/boat", self._restore_boat),
+                web.get("/api/boat/file", self._download_boat),
+                web.get("/api/ships", self._ships),
+                web.get(
+                    r"/api/tiles/{layer}/{z:\d{1,2}}/{x:\d{1,6}}/{y:\d{1,6}}",
+                    self._tile,
+                ),
                 web.patch("/api/gateway/servers/{number}", self._change_server),
                 web.patch("/api/gateway/udp", self._change_udp),
                 web.post("/api/gateway/reset", self._reset_gateway),
@@ -159,7 +174,8 @@ class WebServer:
             raise web.HTTPUnsupportedMediaType(text="Send JSON")
         response = await handler(request)
         if not response.prepared:
-            response.headers.update(_HEADERS)
+            for name, value in _HEADERS.items():
+                response.headers.setdefault(name, value)
         return response
 
     # -- Pages and status -------------------------------------------------
@@ -175,8 +191,9 @@ class WebServer:
                 "definitions": len(self._simulator.catalog),
                 "pgns": len({item.pgn for item in self._database}),
                 "categories": [item.value for item in Category],
-                "profiles": list(PROFILES),
+                "profiles": list(PROFILE_KEYS),
                 "scenarios": [item.value for item in Scenario],
+                "steerings": [item.value for item in Steering],
                 "max_cpu": MAX_CPU_PERCENT,
             }
         )
@@ -229,6 +246,7 @@ class WebServer:
                 "wind_angle_true": math.degrees(world.true_wind_angle),
                 "roll": math.degrees(world.roll),
                 "rudder": math.degrees(world.rudder),
+                "leeway": math.degrees(world.leeway),
                 "engine_rpm": world.engine_rpm,
                 "engine_temperature": world.engine_temperature - ZERO_CELSIUS,
                 "battery_voltage": world.battery_voltage,
@@ -244,7 +262,9 @@ class WebServer:
                 "current_drift": world.current_drift / KNOT,
                 "performance": world.performance_now * 100,
                 "polar_speed": world.polar_speed / KNOT,
+                "vessels": len(world.ships),
             },
+            "sources": self._simulator.sources.values(),
             "polar": None
             if polar is None
             else {
@@ -332,9 +352,9 @@ class WebServer:
             raise web.HTTPNotFound(text="Unknown PGN")
         return entry
 
-    @staticmethod
-    def _summary(entry: Entry) -> dict[str, Any]:
+    def _summary(self, entry: Entry) -> dict[str, Any]:
         definition = entry.definition
+        senders = self._simulator.devices.senders_of(entry)
         return {
             "key": definition.key,
             "pgn": definition.pgn,
@@ -350,12 +370,14 @@ class WebServer:
             "mode": entry.mode.value,
             "overrides": entry.overrides,
             "error": entry.error,
+            "device": ", ".join(device.model for device in senders),
         }
 
     def _details(self, entry: Entry) -> dict[str, Any]:
         definition = entry.definition
-        values = self._simulator.builder.values(entry)
-        rows = describe(self._database, definition, values[0]) if values else []
+        groups = self._simulator.builder.values(entry)
+        values = next((values[0] for _, values in groups if values), None)
+        rows = describe(self._database, definition, values) if values else []
         for row in rows:
             row.update(self._field_details(definition, row["path"]))
         senders = self._simulator.devices.senders_of(entry)
@@ -363,8 +385,7 @@ class WebServer:
             **self._summary(entry),
             "explanation": definition.explanation,
             "priority": definition.priority,
-            "messages": len(values) * len(senders),
-            "device": ", ".join(device.model for device in senders),
+            "messages": sum(len(devices) * len(values) for devices, values in groups),
             "source": ", ".join(str(device.address) for device in senders),
             "fields": rows,
         }
@@ -412,6 +433,85 @@ class WebServer:
         self._store.schedule()
         return web.json_response({})
 
+    # -- The boat and the map ---------------------------------------------
+
+    async def _boat(self, _request: web.Request) -> web.Response:
+        simulator = self._simulator
+        lookups = self._database.lookups
+        return web.json_response(
+            {
+                "boat": simulator.boat.data,
+                "changed": simulator.boat is not simulator.example_boat,
+                "instruments": [
+                    *simulator.example_boat.data["instruments"],
+                    *generic_instruments(simulator.catalog),
+                ],
+                "manufacturers": list(lookups["MANUFACTURER_CODE"].items()),
+                "device_classes": list(lookups["DEVICE_CLASS"].items()),
+            }
+        )
+
+    async def _change_boat(self, request: web.Request) -> web.Response:
+        self._simulator.set_boat(await _body(request))
+        self._store.schedule()
+        return web.json_response(self._simulator.boat.data)
+
+    async def _restore_boat(self, _request: web.Request) -> web.Response:
+        self._simulator.set_boat(None)
+        self._store.schedule()
+        return web.json_response(self._simulator.boat.data)
+
+    async def _download_boat(self, _request: web.Request) -> web.Response:
+        return web.json_response(
+            self._simulator.boat.data,
+            dumps=lambda data: json.dumps(data, indent=2, ensure_ascii=False) + "\n",
+            headers={
+                "Content-Disposition": 'attachment; filename="nmea2000-boat.json"'
+            },
+        )
+
+    async def _ships(self, _request: web.Request) -> web.Response:
+        """Return the nearest vessels."""
+        world = self._simulator.world
+        ships = heapq.nsmallest(
+            _MAX_SHIPS,
+            world.ships,
+            key=lambda ship: distance(
+                world.latitude, world.longitude, ship.latitude, ship.longitude
+            ),
+        )
+        return web.json_response(
+            [
+                {
+                    "mmsi": ship.mmsi,
+                    "name": ship.name,
+                    "latitude": ship.latitude,
+                    "longitude": ship.longitude,
+                    "course": None
+                    if ship.course is None
+                    else math.degrees(ship.course),
+                    "speed": None if ship.speed is None else ship.speed / KNOT,
+                }
+                for ship in ships
+            ]
+        )
+
+    async def _tile(self, request: web.Request) -> web.Response:
+        """Return a piece of the map."""
+        info = request.match_info
+        place = info["layer"], int(info["z"]), int(info["x"]), int(info["y"])
+        if not self._online.tiles.exists(*place):
+            raise web.HTTPNotFound(text="Unknown tile")
+        try:
+            data = await self._online.tiles.get(*place)
+        except TileError as err:
+            raise web.HTTPServiceUnavailable(text=str(err)) from err
+        return web.Response(
+            body=data or _EMPTY_TILE,
+            content_type="image/png" if data else "image/svg+xml",
+            headers={"Cache-Control": f"private, max-age={KEEP_SECONDS}"},
+        )
+
     async def _change_server(self, request: web.Request) -> web.Response:
         number = request.match_info["number"]
         if number not in {str(server.number) for server in self._gateway.servers}:
@@ -457,7 +557,7 @@ class WebServer:
     # -- Traffic ----------------------------------------------------------
 
     async def _streams(self, _request: web.Request) -> web.Response:
-        return web.json_response(self._monitor.streams())
+        return web.json_response(self._with_source(self._monitor.streams()))
 
     async def _clear_streams(self, _request: web.Request) -> web.Response:
         self._monitor.clear()
@@ -474,7 +574,18 @@ class WebServer:
         after = request.query.get("after", "0")
         if not after.isdecimal():
             raise InputError("after must be a number")
-        return web.json_response(self._monitor.history(int(after)))
+        return web.json_response(self._with_source(self._monitor.history(int(after))))
+
+    def _with_source(self, messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Add which instrument sent each message, and whether it holds live data."""
+        known: dict[tuple[str, int], dict[str, Any]] = {}
+        for message in messages:
+            if not message["received"]:
+                key = message["definition"], message["source"]
+                if key not in known:
+                    known[key] = self._simulator.sources.message(*key)
+                message.update(known[key])
+        return messages
 
     # -- Debug log --------------------------------------------------------
 

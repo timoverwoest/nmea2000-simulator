@@ -10,6 +10,10 @@ of een Home Assistant voor een boot thuis te testen en te ontwikkelen, via wifi.
   bootmodel, elk PGN op zijn eigen interval.
 - **Twee uitrustingen**: alles, of een voorbeeldboot met bestaande modellen van Airmar, Garmin,
   B&G, Raymarine en Yacht Devices.
+- **Je eigen boot**: zet instrumenten aan en uit, voeg ze toe, wijzig ze, of importeer een JSON-bestand.
+- **Een zeekaart** met de boot, vectoren voor snelheid, stroming en wind, en de schepen eromheen.
+- **Sturen**: koers houden met wat variatie, slingeren, of een vaste roerhoek.
+- **Herkomst van elke waarde**: verzonden door een instrument, ontvangen, van internet, of alleen berekend.
 - **Je eigen polar**: laad een CSV-bestand, en stel in hoe goed de boot gezeild wordt.
 - **Echte omstandigheden**: weer, golven, getij, stroming, diepte en AIS-schepen op de plek van de gesimuleerde
   boot. Uit te zetten.
@@ -41,9 +45,12 @@ naar internet.
 
 ## Webinterface
 
-Bij **Overzicht** kies je de uitrusting en stuur je de boot:
+Bij **Kaart** zie je waar de boot vaart, en waar elke waarde vandaan komt:
 
-![Het overzicht, met de bediening, het verkeer en de waarden van de boot](docs/images/overview-nl.png)
+![De boot op een zeekaart met vectoren, en ernaast elke waarde met zijn herkomst](docs/images/map-nl.png)
+
+Kaartgegevens © [OpenStreetMap](https://www.openstreetmap.org/copyright)-bijdragers, zeetekens ©
+[OpenSeaMap](https://www.openseamap.org/)-bijdragers (CC BY-SA).
 
 Is er meer verkeer dan de bus aankan, dan staat er op elke pagina een melding:
 
@@ -57,8 +64,8 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 
 | Onderdeel | Stand op 2026-12-30 |
 | --- | --- |
-| Versie | 0.4.0 |
-| Tests | 346 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Versie | 0.5.0 |
+| Tests | 439 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; versie 0.2.0 draait op een Intel NUC met Home Assistant; **nog niet getest** op aarch64 |

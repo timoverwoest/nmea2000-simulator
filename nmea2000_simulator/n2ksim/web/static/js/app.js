@@ -1,13 +1,18 @@
 import { attempt, live, request } from "./api.js";
+import { createChart } from "./chart.js";
 import { createConnections } from "./connections.js";
 import { h, setText } from "./dom.js";
+import { createEquipment } from "./equipment.js";
 import { getLanguage, number, setLanguage, t } from "./i18n.js";
+import { createLinks } from "./links.js";
 import { createOverview } from "./overview.js";
 import { createReceive } from "./receive.js";
 import { createSend } from "./send.js";
 
 const VIEWS = [
   ["overview", createOverview],
+  ["chart", createChart],
+  ["instruments", createEquipment],
   ["send", createSend],
   ["receive", createReceive],
   ["connections", createConnections],
@@ -24,6 +29,7 @@ const noticeText = document.getElementById("notice-text");
 const languageSelect = document.getElementById("language");
 const tabList = document.getElementById("tabs");
 const main = document.getElementById("views");
+const links = document.getElementById("links");
 
 let info = null;
 let views = new Map();
@@ -113,7 +119,7 @@ const build = () => {
   document.documentElement.lang = getLanguage();
   languageSelect.value = getLanguage();
   languageSelect.setAttribute("aria-label", t("language"));
-  views = new Map(VIEWS.map(([name, create]) => [name, create(info)]));
+  views = new Map(VIEWS.map(([name, create]) => [name, create(info, open)]));
   tabs = new Map(
     VIEWS.map(([name]) => [
       name,
@@ -139,6 +145,7 @@ const build = () => {
   }
   tabList.replaceChildren(...tabs.values());
   main.replaceChildren(...[...views.values()].map((view) => view.element));
+  links.replaceChildren(...createLinks());
   open(current);
 };
 

@@ -446,3 +446,293 @@ input[type="checkbox"] {
   background: var(--primary-text-color);
   color: var(--card-background-color);
 }
+
+.title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ha-space-3);
+}
+
+a {
+  color: var(--primary-color);
+}
+
+.help {
+  flex: none;
+  padding: var(--ha-space-2);
+  margin: calc(-1 * var(--ha-space-2));
+}
+
+.links {
+  display: grid;
+  gap: var(--ha-space-2);
+  max-inline-size: 1400px;
+  margin-inline: auto;
+  padding: 0 var(--ha-space-4) var(--ha-space-6);
+}
+
+.links ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--ha-space-6);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--touch-target);
+}
+
+.form,
+.stack {
+  display: grid;
+  gap: var(--ha-space-4);
+  align-content: start;
+  min-inline-size: 0;
+}
+
+.dashboard {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: var(--ha-space-4);
+}
+
+@media (width < 900px) {
+  .dashboard {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The map is always light, like its images, so its colors do not follow the theme.
+   Directions on a map are physical. */
+.map {
+  position: relative;
+  overflow: hidden;
+  block-size: clamp(320px, 62dvb, 720px);
+  border: 1px solid var(--divider-color);
+  border-radius: var(--ha-border-radius-md);
+  background: #aad3df;
+  color: #1b1b1b;
+}
+
+.map.small {
+  block-size: 260px;
+}
+
+.chart {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.map:not(.small) .chart {
+  cursor: grab;
+  touch-action: none;
+}
+
+.chart:focus-visible {
+  outline-offset: -3px;
+}
+
+.layer,
+.layer img,
+.chart > svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.layer img {
+  max-inline-size: none;
+  user-select: none;
+}
+
+.chart > svg {
+  inline-size: 100%;
+  block-size: 100%;
+}
+
+.map-buttons {
+  position: absolute;
+  top: var(--ha-space-2);
+  right: var(--ha-space-2);
+  display: grid;
+  gap: var(--ha-space-1);
+}
+
+.map-button {
+  inline-size: var(--touch-target);
+  padding: 0;
+  background: #fff;
+  color: inherit;
+  font-size: var(--ha-font-size-xl);
+  line-height: 1;
+}
+
+.map-credits,
+.map-hint {
+  position: absolute;
+  padding-inline: var(--ha-space-1);
+  background: rgb(255 255 255 / 85%);
+  font-size: var(--ha-font-size-s);
+}
+
+.map-credits {
+  right: 0;
+  bottom: 0;
+}
+
+.map-credits a {
+  color: #00587d;
+}
+
+.map-hint {
+  top: var(--ha-space-2);
+  left: var(--ha-space-2);
+  max-inline-size: 60%;
+}
+
+.track,
+.halo,
+.vector {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.track {
+  stroke: #1b1b1b;
+  stroke-width: 2;
+  stroke-dasharray: 1 5;
+}
+
+.halo {
+  stroke: #fff;
+  stroke-width: 6;
+}
+
+.vector {
+  stroke-width: 3;
+}
+
+.vector.through_water {
+  stroke: #1b5e20;
+}
+
+.vector.current {
+  stroke: #0d47a1;
+}
+
+.vector.over_ground {
+  stroke: #b71c1c;
+}
+
+.vector.wind_true {
+  stroke: #6a1b9a;
+}
+
+.vector.wind_apparent {
+  stroke: #6a1b9a;
+  stroke-dasharray: 7 6;
+}
+
+.hull {
+  fill: #fff;
+  stroke: #1b1b1b;
+  stroke-width: 2;
+}
+
+.ships {
+  fill: #ffb300;
+  stroke: #1b1b1b;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ha-space-2) var(--ha-space-4);
+}
+
+.legend dt {
+  display: flex;
+  align-items: center;
+  gap: var(--ha-space-2);
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s);
+}
+
+.legend dd {
+  font-variant-numeric: tabular-nums;
+}
+
+/* The lines have the colors of the map, so they need its light background. */
+.legend svg {
+  inline-size: 36px;
+  block-size: 16px;
+  padding: 2px;
+  border-radius: 4px;
+  background: #fff;
+}
+
+.sources {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ha-space-1);
+}
+
+.sources .badge,
+.source-legend .badge {
+  margin: 0;
+}
+
+.senders {
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s);
+}
+
+.tiles dd.origin,
+.legend dd.origin {
+  font-size: var(--ha-font-size-s);
+}
+
+/* The text tells the source; the line only makes it quicker to find. */
+.source.sent {
+  border-color: var(--primary-color);
+}
+
+.source.received {
+  border-width: 3px;
+  border-style: double;
+}
+
+.source.internet {
+  border-style: dashed;
+  border-color: var(--secondary-text-color);
+}
+
+.source-legend {
+  display: grid;
+  gap: var(--ha-space-1);
+  margin: 0;
+  color: var(--secondary-text-color);
+  font-size: var(--ha-font-size-s);
+}
+
+.source-legend div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--ha-space-2);
+}
+
+.source-legend dt {
+  flex: none;
+}
+
+.source-legend dd {
+  margin: 0;
+}

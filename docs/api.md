@@ -12,9 +12,15 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `GET /api/catalog/{key}` | één PGN met velden en huidige waarden |
 | `PATCH /api/catalog/{key}` | `enabled`, `interval_ms` (50 tot 3600000), `mode`, `overrides` |
 | `POST /api/catalog/{key}/send` | eenmaal zenden; optioneel `{"destination": 255}` |
-| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `scenario`, `target_heading`, `wind_speed`, `wind_direction`, `depth`, `switches`, `position` (`[breedte, lengte]`), `performance` (10 tot 150), `performance_variation` (0 tot 50), `real_surroundings`, `real_ais` |
+| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `scenario`, `target_heading`, `steering` (`keep_heading`, `zigzag` of `fixed_rudder`), `heading_variation` (0 tot 45), `rudder_angle` (-35 tot 35, stuurboord is positief), `wind_speed`, `wind_direction`, `depth`, `switches`, `position` (`[breedte, lengte]`), `performance` (10 tot 150), `performance_variation` (0 tot 50), `real_surroundings`, `real_ais`, `sea_map` |
 | `PUT /api/polar` | `{"name": "...", "text": "..."}`: de inhoud van het CSV-bestand |
 | `DELETE /api/polar` | weer zonder polar zeilen |
+| `GET /api/boat` | de boot, of hij is gewijzigd, voorbeelden van instrumenten en de codes |
+| `PUT /api/boat` | de hele boot, in het formaat van het JSON-bestand |
+| `DELETE /api/boat` | de standaard voorbeeldboot |
+| `GET /api/boat/file` | de boot als bestand |
+| `GET /api/ships` | de 300 dichtstbijzijnde schepen |
+| `GET /api/tiles/{map\|seamark}/{z}/{x}/{y}` | een stuk zeekaart, zoom 3 tot 18 |
 | `PATCH /api/gateway/servers/{1-3}` | `enabled`, `protocol`, `direction`, `max_clients` (1 tot 10) |
 | `PATCH /api/gateway/udp` | `enabled`, `protocol`, `direction`, `targets` (lijst van `host:poort`) |
 | `POST /api/gateway/reset` | de gateway zoals aan boord |
@@ -56,3 +62,6 @@ in meters of `null`. `polar` beschrijft de polar, of is `null`.
 betekenis. De webinterface rekent de eenheden om, bijvoorbeeld van radialen naar graden.
 
 Een wijziging geldt helemaal of niet: is één waarde ongeldig, dan verandert er niets.
+
+`sources` in de status geeft per waarde welke instrumenten hem zenden (`sent`) en of hij van internet komt
+(`internet`). Verzonden berichten in `/api/streams` en `/api/history` hebben dezelfde twee sleutels.

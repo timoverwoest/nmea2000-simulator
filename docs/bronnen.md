@@ -38,3 +38,11 @@ Gelezen op 2026-12-30.
 aisstream.io stopt op 31 december 2026 en is daarom niet gebruikt.
 
 Wat nog een aanname is, staat bij [de voorbeeldboot](voorbeeldboot.md).
+
+## Kaart en sturen
+
+| Onderwerp | Bron |
+| --- | --- |
+| Kaartbeelden en gebruiksregels: naam van de app, zeven dagen bewaren, bronvermelding | [Tile Usage Policy van OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) |
+| Zeetekens; de beelden vallen onder CC BY-SA. Eigen gebruiksregels zijn niet gevonden, dus gelden die van OpenStreetMap ook hiervoor | [OpenSeaMap op de wiki van OpenStreetMap](https://wiki.openstreetmap.org/wiki/OpenSeaMap) |
+| Hoe snel de boot draait | aanname: eigen model van een jacht van 11 meter, niet vergeleken met metingen |

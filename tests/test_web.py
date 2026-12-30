@@ -63,6 +63,16 @@ async def test_change_and_send_a_pgn(client, application):
         ("POST", "raw", {"pgn": 127250, "data": "00" * 9}, 400),
         ("POST", "raw", {"pgn": 59905, "data": "00"}, 400),
         ("POST", "raw", {"pgn": True, "data": "00"}, 400),
+        ("PATCH", "controls", {"steering": "wild"}, 400),
+        ("PATCH", "controls", {"rudder_angle": 36}, 400),
+        ("PATCH", "controls", {"heading_variation": -1}, 400),
+        ("PUT", "boat", {"instruments": []}, 400),
+        ("PUT", "boat", [], 400),
+        ("GET", "tiles/map/2/0/0", None, 404),
+        ("GET", "tiles/map/5/32/0", None, 404),
+        ("GET", "tiles/other/5/0/0", None, 404),
+        # The tests have no internet.
+        ("GET", "tiles/map/5/0/0", None, 503),
         ("PATCH", "gateway/servers/4", {"enabled": True}, 404),
         ("PATCH", "gateway/servers/1", {"protocol": "seatalk"}, 400),
         ("PATCH", "gateway/servers/1", {"direction": "both"}, 400),
@@ -221,6 +231,55 @@ async def test_page_works_behind_a_changing_path(client):
         assert not re.search(r'["`]/(?:api|static)', text), script.name
         assert "innerHTML" not in text
         assert (await client.get(f"/static/js/{script.name}")).status == 200
+
+
+async def test_boat_can_be_changed_exported_and_restored(client, application):
+    answer = await (await client.get("/api/boat")).json()
+    assert not answer["changed"]
+    boat = answer["boat"]
+    boat["instruments"][1]["enabled"] = False
+    assert (await client.put("/api/boat", json=boat)).status == 200
+    response = await client.get("/api/boat/file")
+    assert "attachment" in response.headers["Content-Disposition"]
+    assert await response.json() == boat
+    assert (await (await client.get("/api/boat")).json())["changed"]
+    assert application.simulator.export_state()["boat"] == boat
+    await client.delete("/api/boat")
+    assert not (await (await client.get("/api/boat")).json())["changed"]
+
+
+async def test_map_shows_the_vessels(client):
+    ships = await (await client.get("/api/ships")).json()
+    assert len(ships) == 4
+    assert {"name", "latitude", "longitude", "course", "speed"} <= set(ships[0])
+
+
+def test_links_lead_to_a_section_of_the_manual():
+    manual = (APP / "DOCS.md").read_text(encoding="utf-8")
+    sections = {
+        re.sub(r"[^\w -]", "", title).strip().lower().replace(" ", "-")
+        for title in re.findall(r"^#+ (.*)$", manual, re.MULTILINE)
+    }
+    scripts = "".join(
+        path.read_text(encoding="utf-8") for path in (STATIC / "js").glob("*.js")
+    )
+    used = set(re.findall(r'cardTitle\(.*?, "([\w-]+)"\)', scripts, re.DOTALL))
+    assert len(used) > 8
+    assert used <= sections
+    for page in re.findall(r"\$\{PAGES\}([\w./]+)`", scripts):
+        assert (APP.parent / page).is_file(), page
+
+
+def test_every_text_of_the_page_exists():
+    scripts = {
+        path.name: path.read_text(encoding="utf-8")
+        for path in (STATIC / "js").glob("*.js")
+    }
+    known = set(re.findall(r"^    (\w+):", scripts["i18n.js"], re.MULTILINE))
+    used = {
+        key for text in scripts.values() for key in re.findall(r'\bt\(\s*"(\w+)"', text)
+    }
+    assert used <= known
 
 
 def test_both_languages_have_the_same_texts():

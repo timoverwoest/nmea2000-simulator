@@ -127,6 +127,7 @@ class Monitor:
             {
                 "id": stream.id,
                 "pgn": stream.message.pgn,
+                "definition": stream.definition.id,
                 "name": stream.definition.description,
                 "known": not stream.definition.fallback,
                 "source": stream.message.source,
@@ -175,6 +176,7 @@ class Monitor:
                     "id": number,
                     "time": event.timestamp,
                     "pgn": message.pgn,
+                    "definition": definition.id,
                     "name": definition.description,
                     "source": message.source,
                     "destination": message.destination,

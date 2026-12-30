@@ -1,67 +1,13 @@
-import { control, createSlider } from "./controls.js";
-import { h, setText } from "./dom.js";
+import { REST, SAILING, boatTiles, degrees, percent, tiles } from "./boat.js";
+import { control, createChoice, createSlider } from "./controls.js";
+import { h } from "./dom.js";
 import { number, t } from "./i18n.js";
+import { cardTitle } from "./links.js";
+import { createLegend, createMap } from "./map.js";
 import { createPlace } from "./place.js";
 import { createPolar } from "./polar.js";
-
-const degrees = (value) => `${number(value)}°`;
-const knots = (value) => `${number(value, 1)} kn`;
-const celsius = (value) => `${number(value, 1)} °C`;
-const percent = (value) => `${number(value)} %`;
-const meters = (value) => (value === null ? "–" : `${number(value, 1)} m`);
-
-const coordinate = (value, positive, negative) => {
-  const size = Math.abs(value);
-  const whole = Math.floor(size);
-  const side = value < 0 ? negative : positive;
-  return `${whole}° ${number((size - whole) * 60, 3)}′ ${side}`;
-};
-
-const BOAT = [
-  [
-    "position",
-    (b) =>
-      `${coordinate(b.latitude, "N", "S")} ${coordinate(b.longitude, "E", "W")}`,
-  ],
-  ["heading", (b) => degrees(b.heading)],
-  ["course", (b) => degrees(b.course)],
-  ["speed_water", (b) => knots(b.speed_water)],
-  ["speed_ground", (b) => knots(b.speed_ground)],
-  ["polar_speed", (b) => knots(b.polar_speed)],
-  ["performance_now", (b) => percent(b.performance)],
-  ["water_depth", (b) => meters(b.depth)],
-  ["chart_depth", (b) => meters(b.chart_depth)],
-  ["tide", (b) => meters(b.tide)],
-  [
-    "wind_apparent",
-    (b) => `${knots(b.wind_speed_apparent)} ${degrees(b.wind_angle_apparent)}`,
-  ],
-  [
-    "wind_true",
-    (b) => `${knots(b.wind_speed_true)} ${degrees(b.wind_angle_true)}`,
-  ],
-  ["roll", (b) => degrees(b.roll)],
-  ["rudder", (b) => degrees(b.rudder)],
-  ["engine", (b) => `${number(b.engine_rpm)} rpm`],
-  ["engine_temperature", (b) => celsius(b.engine_temperature)],
-  [
-    "battery",
-    (b) => `${number(b.battery_voltage, 2)} V ${percent(b.battery_charge)}`,
-  ],
-  ["fuel", (b) => percent(b.fuel)],
-  ["water", (b) => percent(b.water)],
-  ["water_temperature", (b) => celsius(b.water_temperature)],
-  ["air_temperature", (b) => celsius(b.air_temperature)],
-  ["pressure", (b) => `${number(b.pressure)} hPa`],
-  [
-    "waves",
-    (b) =>
-      b.wave_height === null || b.wave_period === null
-        ? "–"
-        : `${number(b.wave_height, 1)} m, ${number(b.wave_period, 1)} s`,
-  ],
-  ["current", (b) => `${knots(b.current_drift)} ${degrees(b.current_set)}`],
-];
+import { createSource, sourceLegend } from "./source.js";
+import { createSteering } from "./steering.js";
 
 const TRAFFIC = [
   ["sent_rate", (s) => `${number(s.sent_rate)} ${t("per_second")}`],
@@ -78,7 +24,6 @@ const PROTECTION = [
 ];
 
 const SLIDERS = [
-  ["target_heading", 0, 359, 1, degrees],
   ["wind_speed", 0, 50, 1, (value) => `${number(value)} kn`],
   ["wind_direction", 0, 359, 1, degrees],
   ["depth", 1, 50, 0.5, (value) => `${number(value, 1)} m`],
@@ -87,56 +32,16 @@ const SLIDERS = [
 // Live data takes the place of these settings.
 const LIVE = { wind_speed: "wind", wind_direction: "wind", depth: "depth" };
 
-const tiles = (specification) => {
-  const values = new Map();
-  const list = h(
-    "dl",
-    { className: "tiles" },
-    specification.map(([key]) => {
-      const value = h("dd", {}, "–");
-      values.set(key, value);
-      return h("div", {}, h("dt", {}, t(key)), value);
-    })
-  );
-  const update = (data) => {
-    for (const [key, format] of specification) {
-      setText(values.get(key), format(data));
-    }
-  };
-  return { list, update };
-};
-
-const createChoice = (key, options) => {
-  const buttons = options.map((option) =>
-    h(
-      "button",
-      {
-        type: "button",
-        className: "button",
-        "aria-pressed": "false",
-        onclick: () => control({ [key]: option }),
-      },
-      t(option)
-    )
-  );
-  const element = h(
-    "div",
-    { className: "row", role: "group", "aria-label": t(key) },
-    buttons
-  );
-  const update = (value) =>
-    options.forEach((option, index) =>
-      buttons[index].setAttribute("aria-pressed", String(option === value))
-    );
-  return { element, update };
-};
-
-export const createOverview = (info) => {
+export const createOverview = (info, open) => {
   const profile = createChoice("profile", info.profiles);
   const scenario = createChoice("scenario", info.scenarios);
   const place = createPlace();
   const polar = createPolar();
-  const boat = tiles(BOAT);
+  const boat = boatTiles([...SAILING, ...REST]);
+  const panelSource = createSource();
+  const map = createMap({ zoom: 12, interactive: false });
+  const legend = createLegend();
+  const steering = createSteering(info);
   const traffic = tiles(TRAFFIC);
   const protection = tiles(PROTECTION);
   const sliders = SLIDERS.map(createSlider);
@@ -150,6 +55,19 @@ export const createOverview = (info) => {
     })
   );
 
+  const panel = h(
+    "section",
+    { className: "card" },
+    h("h2", {}, t("switches")),
+    panelSource.element,
+    h("p", { className: "hint" }, t("switches_hint")),
+    h(
+      "div",
+      { className: "switches" },
+      switches.map((input, index) => h("label", {}, input, `${index + 1}`))
+    )
+  );
+
   const element = h(
     "section",
     { className: "view" },
@@ -159,27 +77,66 @@ export const createOverview = (info) => {
       h(
         "section",
         { className: "card" },
-        h("h2", {}, t("controls")),
+        cardTitle(t("map"), "de-kaart"),
+        map.element,
+        legend.element,
+        h(
+          "div",
+          { className: "row" },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "button",
+              onclick: () => open("chart"),
+            },
+            t("map_open")
+          )
+        )
+      ),
+      h(
+        "section",
+        { className: "card" },
+        cardTitle(t("controls"), "de-webinterface"),
         h("h3", {}, t("profile")),
         profile.element,
         h("p", { className: "hint" }, t("profile_hint")),
+        h(
+          "div",
+          { className: "row" },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "button",
+              onclick: () => open("instruments"),
+            },
+            t("boat_change")
+          )
+        ),
         h("h3", {}, t("scenario")),
         scenario.element,
         sliders.map((slider) => slider.element),
         live
+      ),
+      h(
+        "section",
+        { className: "card" },
+        cardTitle(t("steer"), "sturen"),
+        steering.element
       ),
       place.element,
       polar.element,
       h(
         "section",
         { className: "card" },
-        h("h2", {}, t("traffic")),
+        cardTitle(t("traffic"), "bescherming-tegen-overbelasting"),
         traffic.list
       ),
       h(
         "section",
         { className: "card" },
-        h("h2", {}, t("protection")),
+        cardTitle(t("protection"), "bescherming-tegen-overbelasting"),
         h(
           "p",
           { className: "hint" },
@@ -187,23 +144,26 @@ export const createOverview = (info) => {
         ),
         protection.list
       ),
-      h(
-        "section",
-        { className: "card" },
-        h("h2", {}, t("switches")),
-        h("p", { className: "hint" }, t("switches_hint")),
-        h(
-          "div",
-          { className: "switches" },
-          switches.map((input, index) => h("label", {}, input, `${index + 1}`))
-        )
-      )
+      panel
     ),
-    h("section", { className: "card" }, h("h2", {}, t("boat")), boat.list)
+    h(
+      "section",
+      { className: "card" },
+      cardTitle(t("boat"), "waar-een-waarde-vandaan-komt"),
+      boat.list,
+      sourceLegend()
+    )
   );
 
   const update = (status) => {
-    boat.update(status.boat);
+    boat.update(status);
+    map.update(status);
+    legend.update(status);
+    // A server can operate the panel, but only when the boat has one.
+    const { sent } = status.sources.switches;
+    panel.hidden = !sent.length;
+    panelSource.update({ sent, received: true });
+    steering.update(status);
     traffic.update(status.traffic);
     protection.update(status.protection);
     for (const slider of sliders) {

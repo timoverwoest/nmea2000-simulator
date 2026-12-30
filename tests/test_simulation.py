@@ -13,8 +13,9 @@ from n2ksim.protocol.transport import (
     Fragmenter,
     Reassembler,
 )
+from n2ksim.simulation.boat import Boat
 from n2ksim.simulation.catalog import Catalog, Category
-from n2ksim.simulation.profiles import PROFILES
+from n2ksim.simulation.profiles import COMPLETE
 from n2ksim.simulation.providers import PROVIDERS
 from n2ksim.simulation.simulator import SettingsError, Simulator
 from n2ksim.simulation.synthesis import Mode
@@ -593,11 +594,14 @@ def test_devices_of_a_profile_introduce_themselves(bench, database, codec):
     }
 
 
-@pytest.mark.parametrize("profile", PROFILES.values(), ids=PROFILES)
-def test_profile_refers_to_its_own_devices(database, profile):
+@pytest.mark.parametrize("name", ["complete", "example_boat"])
+def test_profile_refers_to_its_own_devices(database, name):
+    boat = Boat.default(Catalog(database))
+    profile = COMPLETE if name == "complete" else boat.profile
     keys = {device.key for device in profile.devices}
     assert {*profile.by_pgn.values(), *profile.by_category.values()} <= keys
-    assert set(profile.also.values()) <= keys
+    assert {key for senders in profile.senders.values() for key in senders} <= keys
+    assert {key for key, _ in profile.measurements} <= keys
     assert profile.fallback in keys
     assert profile.enabled <= {definition.id for definition in database}
     assert len({device.address for device in profile.devices}) == len(keys)

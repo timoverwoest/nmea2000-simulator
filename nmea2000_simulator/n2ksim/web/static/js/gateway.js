@@ -2,6 +2,7 @@
 import { attempt, request } from "./api.js";
 import { field, h, select, setText, toast } from "./dom.js";
 import { t } from "./i18n.js";
+import { cardTitle } from "./links.js";
 
 const PROTOCOLS = ["ydwg_raw", "nmea0183", "n2k_ascii", "ebyte"];
 const UDP_PROTOCOLS = ["ydwg_raw", "nmea0183"];
@@ -135,7 +136,7 @@ export const createGateway = () => {
   const element = h(
     "section",
     { className: "card" },
-    h("h2", {}, t("gateway")),
+    cardTitle(t("gateway"), "de-gateway-instellen"),
     h("p", { className: "hint" }, t("gateway_hint")),
     h(
       "div",

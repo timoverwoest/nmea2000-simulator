@@ -13,6 +13,7 @@ from ..simulation.world import World
 from .ais import AisReceiver
 from .source import Addresses
 from .surroundings import Surroundings
+from .tiles import Tiles
 
 _NAME = f"nmea2000-simulator/{__version__}"
 
@@ -34,6 +35,7 @@ class Online:
         time = clock or (lambda: asyncio.get_running_loop().time())
         self._enabled = addresses is not None
         places = addresses or Addresses()
+        self.tiles = Tiles({"map": places.map, "seamark": places.seamark}, time)
         self._surroundings = Surroundings(
             world, lambda: is_sending() and world.real_surroundings, places, time
         )
@@ -54,6 +56,7 @@ class Online:
             aiohttp.ClientSession(headers={"User-Agent": _NAME}) as session,
             asyncio.TaskGroup() as tasks,
         ):
+            self.tiles.session = session
             tasks.create_task(self._surroundings.run(session))
             tasks.create_task(self._ais.run(session))
 

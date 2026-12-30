@@ -1,6 +1,7 @@
 import { attempt, request } from "./api.js";
 import { field, h, select, setText, showDialog, table, toast } from "./dom.js";
 import { t } from "./i18n.js";
+import { cardTitle, pgnLink } from "./links.js";
 import { showValue } from "./values.js";
 
 const announceSent = ({ messages }) =>
@@ -115,9 +116,12 @@ const openDetails = async (key, onChange) => {
       h(
         "p",
         { className: "hint" },
-        t("device", { device: entry.device, address: entry.source })
+        entry.device
+          ? t("device", { device: entry.device, address: entry.source })
+          : t("device_none")
       ),
       ...hints.map((text) => h("p", { className: "hint" }, text)),
+      h("p", {}, pgnLink(entry.pgn)),
       entry.error ? h("p", { className: "error" }, entry.error) : "",
       h(
         "div",
@@ -240,6 +244,7 @@ export const createSend = (info) => {
       onchange: () =>
         change(row.entry, { interval_ms: interval.valueAsNumber }),
     });
+    const device = h("span");
     const adjusted = h("span", { className: "badge" }, t("adjusted"));
     const element = h(
       "tr",
@@ -264,6 +269,7 @@ export const createSend = (info) => {
           : h("span", { className: "badge" }, t("on_request"))
       ),
       h("td", {}, t(entry.category)),
+      h("td", {}, device),
       h("td", {}, interval),
       h(
         "td",
@@ -290,6 +296,7 @@ export const createSend = (info) => {
       element,
       enabled,
       interval,
+      device,
       adjusted,
       text: `${entry.pgn} ${entry.name} ${entry.id}`.toLowerCase(),
     };
@@ -301,6 +308,7 @@ export const createSend = (info) => {
     row.entry = entry;
     row.enabled.checked = entry.enabled;
     row.interval.value = entry.interval_ms;
+    setText(row.device, entry.device || "–");
     row.adjusted.hidden =
       entry.mode === "realistic" && !Object.keys(entry.overrides).length;
   };
@@ -353,6 +361,7 @@ export const createSend = (info) => {
     h(
       "section",
       { className: "card" },
+      cardTitle(t("send"), "zenden-en-ontvangen"),
       h(
         "div",
         { className: "row" },
@@ -398,6 +407,7 @@ export const createSend = (info) => {
           t("pgn"),
           t("name"),
           t("category"),
+          t("instrument"),
           t("interval"),
           t("send_now"),
         ],

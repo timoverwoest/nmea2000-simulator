@@ -19,7 +19,7 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 | `protocol/` | CAN-id's, frames, canboat-database, velden coderen en ontleden | de rest |
 | `simulation/` | bootmodel, waarden, apparaten, planning | netwerk en web |
 | `bus.py` | de kabel: snelheid, voorrang, buffers, zenden en ontvangen aan of uit | wat erin staat |
-| `online/` | live weer, zee, diepte en AIS ophalen en omrekenen | bus en gateway |
+| `online/` | live weer, zee, diepte, AIS en kaartbeelden ophalen en omrekenen | bus en gateway |
 | `gateway/` | bytes op de lijn, clients, wachtrijen | het bootmodel |
 | `web/` | HTTP, WebSocket, toegang | de draadformaten |
 
@@ -65,7 +65,16 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 - **Tests gebruiken geen internet.** `tests/test_online.py` bootst de diensten na op de eigen computer.
 - **Na een haperende klok geen inhaalslag.** De planning gaat verder vanaf nu.
 - **Uitrusting als gegevens.** `profiles.py` beschrijft apparaten en hun PGN's; de rest van de
-  code kent geen merken.
+  code kent geen merken. De voorbeeldboot is een JSON-bestand in hetzelfde formaat als de import en export, en
+  `boat.py` controleert alle drie op dezelfde manier. Een wijziging zendt altijd de hele boot.
+- **Wat iemand zendt, hoort bij het apparaat.** Twee apparaten kunnen van hetzelfde PGN een ander deel zenden,
+  zoals water- en luchttemperatuur.
+- **Het roer stuurt.** De draaisnelheid volgt uit snelheid maal roerhoek, gedeeld door de bootlengte, met een
+  vertraging van anderhalve seconde (een model van Nomoto). De stuurautomaat kiest alleen het roer.
+- **De app haalt de kaart op, niet de browser.** Zo blijft de Content-Security-Policy dicht, blijft het adres van
+  Home Assistant privé, en krijgt OpenStreetMap de herkenbare naam en de cache die het vraagt. De cache staat in
+  het geheugen: hooguit 600 beelden.
+- **Eigen kaartcode.** `map.js` tekent tegels en vectoren zonder Leaflet of een ander pakket.
 - **Netwerkbeheer volgens ISO 11783-5.** Bij een adresconflict wint de laagste NAME; de verliezer
   kiest een vrij adres.
 - **Geen bouwstap** voor de webinterface: gewone JavaScript-modules, zonder externe pakketten.

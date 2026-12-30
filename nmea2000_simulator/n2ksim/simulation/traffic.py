@@ -39,6 +39,11 @@ class Traffic:
         return len(self._ships)
 
     @property
+    def ships(self) -> list[Target]:
+        """Return all vessels."""
+        return list(self._ships.values())
+
+    @property
     def waiting(self) -> int:
         """Return how many reports still wait."""
         return len(self._waiting)
@@ -49,6 +54,9 @@ class Traffic:
 
     def hear(self, ship: Target, report: Report, world: World, now: float) -> bool:
         """Take in a report; return whether the vessel is within range."""
+        if world.own_ship and ship.mmsi == world.own_ship.mmsi:
+            # The real boat is somewhere else than the simulated one.
+            return False
         away = distance(world.latitude, world.longitude, ship.latitude, ship.longitude)
         if away > RANGE or (
             ship.mmsi not in self._ships and len(self._ships) >= _MAX_SHIPS

@@ -29,7 +29,7 @@ from .world import (
 type Provider = Callable[[World], list[Values]]
 
 TRUE, MAGNETIC = 0, 1
-_WIND_APPARENT, _WIND_TRUE_NORTH, _WIND_TRUE_BOAT = 2, 0, 3
+WIND_APPARENT, WIND_TRUE_NORTH, WIND_TRUE_BOAT = 2, 0, 3
 _SATELLITES = 9
 # How far the transducer is below the surface.
 _TRANSDUCER = 0.4
@@ -86,19 +86,19 @@ def _wind(world: World) -> list[Values]:
             "sid": _sid(world),
             "windSpeed": speed,
             "windAngle": angle,
-            "reference": _WIND_APPARENT,
+            "reference": WIND_APPARENT,
         },
         {
             "sid": _sid(world),
             "windSpeed": world.water_wind[0],
             "windAngle": world.true_wind_angle,
-            "reference": _WIND_TRUE_BOAT,
+            "reference": WIND_TRUE_BOAT,
         },
         {
             "sid": _sid(world),
             "windSpeed": world.wind_speed,
             "windAngle": world.wind_direction,
-            "reference": _WIND_TRUE_NORTH,
+            "reference": WIND_TRUE_NORTH,
         },
     ]
 
@@ -522,7 +522,8 @@ def _static(target: Target, message: int) -> Values:
         "positionReferenceFromBow": target.bow
         if target.real or target.length is None
         else target.length / 3,
-        "aisTransceiverInformation": 0,
+        # Own information, which is not broadcast; or received on channel A.
+        "aisTransceiverInformation": 4 if target.own else 0,
     }
 
 
@@ -549,6 +550,11 @@ def _static_b(target: Target) -> Values:
 def _extended_b(target: Target) -> Values:
     return _static(target, 19) | _position_report(target, 19)
 
+
+# What a transponder tells about the boat itself.
+OWN_SHIP_IDS = frozenset(
+    {"aisClassBStaticDataMsg24PartA", "aisClassBStaticDataMsg24PartB"}
+)
 
 # What an AIS receiver sends about a single vessel, and whether that is class B.
 AIS_PROVIDERS: Mapping[str, tuple[bool, Callable[[Target], Values]]] = {

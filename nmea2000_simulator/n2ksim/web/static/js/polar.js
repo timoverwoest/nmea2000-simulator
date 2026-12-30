@@ -3,6 +3,7 @@ import { attempt, request } from "./api.js";
 import { createSlider } from "./controls.js";
 import { field, h, setText, toast } from "./dom.js";
 import { number, t } from "./i18n.js";
+import { cardTitle } from "./links.js";
 
 const SLIDERS = [
   ["performance", 10, 150, 1, (value) => `${number(value)} %`],
@@ -42,7 +43,7 @@ export const createPolar = () => {
   const element = h(
     "section",
     { className: "card" },
-    h("h2", {}, t("polar")),
+    cardTitle(t("polar"), "zeilen-met-een-polar"),
     h("p", { className: "hint" }, t("polar_hint")),
     current,
     h("div", { className: "row" }, field(t("polar_choose"), file), remove),

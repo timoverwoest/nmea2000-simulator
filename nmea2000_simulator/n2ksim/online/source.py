@@ -34,6 +34,8 @@ class Addresses:
     depth: str = "https://rest.emodnet-bathymetry.eu/depth_sample"
     ais: str = "https://ais.openwaters.io/v1/stream"
     tide: str = "https://marine-api.open-meteo.com/v1/marine"
+    map: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
+    seamark: str = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png"
 
 
 class State(StrEnum):

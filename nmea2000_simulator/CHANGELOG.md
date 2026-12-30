@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.5.0 - 2026-12-30
+
+- **Kaart.** Een nieuw tabblad toont de boot op een zeekaart van OpenSeaMap, met vectoren voor snelheid, stroming
+  en wind, de gevaren route en de schepen. Eronder staan alle verzonden en ontvangen gegevens. Het overzicht
+  heeft een kleine versie.
+- **Instrumenten.** De voorbeeldboot is aan te passen: instrumenten aan- en uitvinken, toevoegen, wijzigen en
+  verwijderen. Met een JSON-bestand kun je een boot exporteren en importeren.
+- **Naam, roepnaam en MMSI.** In te stellen op het tabblad Instrumenten, met algemene gegevens als begin. Met een
+  MMSI meldt de AIS700 ze als eigen schip.
+- **Sturen.** Kies tussen koers houden met een instelbare variatie, slingeren, en een vaste roerhoek. Het roer
+  bepaalt nu echt hoe snel de boot draait; eerder was het alleen een getoonde waarde.
+- **Herkomst.** Bij elke waarde en elk bericht staat of een instrument het zendt, of het is ontvangen, of het van
+  internet komt, of dat alleen de simulator het berekent. Motor, accu, tanks en schakelpaneel verdwijnen uit het
+  overzicht als de boot er geen instrument voor heeft.
+- **Documentatie.** De webinterface heeft links naar de handleiding, en per PGN naar Canboat.
+
 ## 0.4.0 - 2026-12-30
 
 - **Getij.** De diepte is nu de kaartdiepte plus het getij van dat moment. Het overzicht toont beide apart.

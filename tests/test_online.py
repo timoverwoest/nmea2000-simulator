@@ -15,6 +15,7 @@ from n2ksim.application import Application, Ports
 from n2ksim.config import ConfigError, Options
 from n2ksim.online.ais import _arrival, _rate_of_turn, bounding_box, read_ship
 from n2ksim.online.source import Addresses, State, Status
+from n2ksim.online.tiles import KEEP_SECONDS, TileError
 from n2ksim.simulation.simulator import SettingsError
 from n2ksim.simulation.traffic import Report, Traffic
 from n2ksim.simulation.world import KNOT, ZERO_CELSIUS, Conditions, World
@@ -95,6 +96,9 @@ def _event(kind, mmsi, lat, lon, message):
     }
 
 
+PNG = b"\x89PNG\r\n\x1a\n" + bytes(100)
+
+
 class Service:
     """Imitates every source on this computer."""
 
@@ -103,6 +107,8 @@ class Service:
         self.weather = WEATHER
         self.depth = {"avg": -21.5}
         self.tide = tide()
+        self.image = PNG
+        self.image_status = 200
         self.events = [position(), static()]
         self.refusal = None
         self.retry_after = "120"
@@ -123,6 +129,10 @@ class Service:
     async def serve_tide(self, request):
         self.requests.append(request)
         return web.json_response(self.tide)
+
+    async def serve_tile(self, request):
+        self.requests.append(request)
+        return web.Response(body=self.image, status=self.image_status)
 
     async def serve_depth(self, request):
         self.requests.append(request)
@@ -155,6 +165,8 @@ async def service():
     app = web.Application()
     for name in ("weather", "sea", "depth", "ais", "tide"):
         app.router.add_get(f"/{name}", getattr(imitation, f"serve_{name}"))
+    for name in ("map", "seamark"):
+        app.router.add_get(f"/{name}/{{place:.*}}", imitation.serve_tile)
     runner = web.AppRunner(app, shutdown_timeout=0.1)
     await runner.setup()
     site = web.TCPSite(runner, "127.0.0.1", 0)
@@ -162,7 +174,9 @@ async def service():
     port = site._server.sockets[0].getsockname()[1]
     root = f"http://127.0.0.1:{port}"
     imitation.addresses = Addresses(
-        *(f"{root}/{n}" for n in ("weather", "sea", "depth", "ais", "tide"))
+        *(f"{root}/{n}" for n in ("weather", "sea", "depth", "ais", "tide")),
+        map=f"{root}/map/{{z}}/{{x}}/{{y}}.png",
+        seamark=f"{root}/seamark/{{z}}/{{x}}/{{y}}.png",
     )
     yield imitation
     await runner.cleanup()
@@ -679,3 +693,62 @@ def test_options_for_live_ais():
     assert "key" not in repr(options)
     with pytest.raises(ConfigError):
         Options.from_mapping({"contact": "a\r\nX: y"})
+
+
+# -- The map --------------------------------------------------------------
+
+
+@pytest.fixture
+async def tiles(start):
+    app = await start()
+    await until(lambda: app.online.tiles.session)
+    return app.online.tiles
+
+
+async def test_tile_comes_from_the_service_once(service, tiles):
+    for _ in range(3):
+        assert await tiles.get("map", 12, 2100, 1300) == PNG
+    (request,) = service.seen("/map/12/2100/1300.png")
+    # The map services want to know which app asks.
+    assert request.headers["User-Agent"].startswith("nmea2000-simulator/")
+    assert "Referer" not in request.headers
+
+
+async def test_old_tile_is_fetched_again(service, tiles):
+    now = 0.0
+    tiles._clock = lambda: now
+    await tiles.get("map", 5, 1, 1)
+    now = KEEP_SECONDS + 1.0
+    await tiles.get("map", 5, 1, 1)
+    assert len(service.requests) >= 2
+    assert len(service.seen("/map/5/1/1.png")) == 2
+
+
+async def test_place_without_seamarks_is_empty(service, tiles):
+    service.image_status = 404
+    assert await tiles.get("seamark", 5, 1, 1) == b""
+    assert await tiles.get("seamark", 5, 1, 1) == b""
+    assert len(service.seen("/seamark/5/1/1.png")) == 1
+
+
+@pytest.mark.parametrize(
+    ("status", "image"),
+    [(500, PNG), (302, PNG), (200, b"<html>"), (200, PNG + bytes(400_000))],
+)
+async def test_bad_tile_gives_the_service_a_rest(service, tiles, status, image):
+    service.image_status, service.image = status, image
+    with pytest.raises(TileError):
+        await tiles.get("map", 5, 1, 1)
+    service.image_status, service.image = 200, PNG
+    with pytest.raises(TileError):
+        await tiles.get("map", 5, 1, 2)
+    assert not service.seen("/map/5/1/2.png")
+    # The other service does not suffer from it.
+    assert await tiles.get("seamark", 5, 1, 2) == PNG
+
+
+async def test_memory_for_tiles_has_a_limit(service, tiles, monkeypatch):
+    monkeypatch.setattr("n2ksim.online.tiles._MAX_TILES", 3)
+    for x in range(5):
+        await tiles.get("map", 5, x, 1)
+    assert [key[2] for key in tiles._tiles] == [2, 3, 4]

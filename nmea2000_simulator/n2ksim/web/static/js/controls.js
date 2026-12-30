@@ -6,6 +6,32 @@ import { t } from "./i18n.js";
 export const control = (changes) =>
   attempt(() => request("PATCH", "controls", changes));
 
+// Buttons of which one is chosen.
+export const createChoice = (key, options) => {
+  const buttons = options.map((option) =>
+    h(
+      "button",
+      {
+        type: "button",
+        className: "button",
+        "aria-pressed": "false",
+        onclick: () => control({ [key]: option }),
+      },
+      t(option)
+    )
+  );
+  const element = h(
+    "div",
+    { className: "row", role: "group", "aria-label": t(key) },
+    buttons
+  );
+  const update = (value) =>
+    options.forEach((option, index) =>
+      buttons[index].setAttribute("aria-pressed", String(option === value))
+    );
+  return { element, update };
+};
+
 export const createSlider = ([key, min, max, step, format]) => {
   const output = h("output", {}, "");
   // While the user moves the slider, the status must not move it back.

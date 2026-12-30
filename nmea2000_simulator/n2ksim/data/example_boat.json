@@ -1,0 +1,402 @@
+{
+  "format": "nmea2000-simulator-boat",
+  "version": 1,
+  "vessel": {
+    "name": "SIM YACHT",
+    "callsign": "SIM",
+    "mmsi": null
+  },
+  "instruments": [
+    {
+      "id": "transducer",
+      "model": "SIM Airmar DST810",
+      "enabled": true,
+      "manufacturer": 135,
+      "device_class": 60,
+      "device_function": 136,
+      "address": 50,
+      "heartbeat": true,
+      "pgns": [
+        {
+          "pgn": "127257:attitude",
+          "interval_ms": 100,
+          "fixed": {
+            "yaw": null
+          }
+        },
+        {
+          "pgn": "128259:speed",
+          "interval_ms": 200,
+          "fixed": {
+            "speedGroundReferenced": null
+          }
+        },
+        {
+          "pgn": "128267:waterDepth",
+          "interval_ms": 1000
+        },
+        {
+          "pgn": "128275:distanceLog"
+        },
+        {
+          "pgn": "130310:environmentalParametersObsolete",
+          "fixed": {
+            "outsideAmbientAirTemperature": null,
+            "atmosphericPressure": null
+          }
+        },
+        {
+          "pgn": "130311:environmentalParameters",
+          "only": {
+            "temperatureSource": [
+              0
+            ]
+          },
+          "fixed": {
+            "humiditySource": null,
+            "humidity": null,
+            "atmosphericPressure": null
+          }
+        },
+        {
+          "pgn": "130312:temperature",
+          "only": {
+            "source": [
+              0
+            ]
+          }
+        },
+        {
+          "pgn": "130316:temperatureExtendedRange",
+          "only": {
+            "source": [
+              0
+            ]
+          }
+        },
+        {
+          "pgn": "130944:airmarPost",
+          "enabled": false
+        },
+        {
+          "pgn": "65285:airmarBootStateAcknowledgment",
+          "enabled": false
+        },
+        {
+          "pgn": "65287:airmarAccessLevel",
+          "enabled": false
+        },
+        {
+          "pgn": "65408:airmarDepthQualityFactor",
+          "enabled": false
+        },
+        {
+          "pgn": "65409:airmarSpeedPulseCount",
+          "enabled": false
+        },
+        {
+          "pgn": "65410:airmarDeviceInformation",
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "id": "wind",
+      "model": "SIM Garmin GND 10",
+      "enabled": true,
+      "manufacturer": 229,
+      "device_class": 85,
+      "device_function": 130,
+      "address": 51,
+      "heartbeat": true,
+      "pgns": [
+        {
+          "pgn": "130306:windData",
+          "only": {
+            "reference": [
+              2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "autopilot",
+      "model": "SIM Garmin Reactor 40",
+      "enabled": true,
+      "manufacturer": 229,
+      "device_class": 40,
+      "device_function": 150,
+      "address": 52,
+      "heartbeat": false,
+      "pgns": [
+        {
+          "pgn": "127245:rudder"
+        },
+        {
+          "pgn": "127250:vesselHeading"
+        },
+        {
+          "pgn": "127251:rateOfTurn"
+        },
+        {
+          "pgn": "127257:attitude",
+          "interval_ms": 100,
+          "fixed": {
+            "yaw": null
+          }
+        }
+      ]
+    },
+    {
+      "id": "helm",
+      "model": "SIM Garmin GHC 20",
+      "enabled": true,
+      "manufacturer": 229,
+      "device_class": 120,
+      "device_function": 130,
+      "address": 53,
+      "heartbeat": false,
+      "pgns": [
+        {
+          "pgn": "128259:speed",
+          "enabled": false
+        },
+        {
+          "pgn": "129025:positionRapidUpdate",
+          "enabled": false
+        },
+        {
+          "pgn": "129026:cogSogRapidUpdate",
+          "enabled": false
+        },
+        {
+          "pgn": "129283:crossTrackError",
+          "enabled": false
+        },
+        {
+          "pgn": "129284:navigationData",
+          "enabled": false
+        },
+        {
+          "pgn": "129540:gnssSatsInView",
+          "enabled": false
+        },
+        {
+          "pgn": "130306:windData",
+          "enabled": false,
+          "only": {
+            "reference": [
+              2
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "id": "display",
+      "model": "SIM Garmin GMI 20",
+      "enabled": true,
+      "manufacturer": 229,
+      "device_class": 120,
+      "device_function": 130,
+      "address": 55,
+      "heartbeat": false,
+      "pgns": []
+    },
+    {
+      "id": "plotter",
+      "model": "SIM B&G Vulcan 9",
+      "enabled": true,
+      "manufacturer": 381,
+      "device_class": 120,
+      "device_function": 130,
+      "address": 56,
+      "heartbeat": true,
+      "pgns": [
+        {
+          "pgn": "126992:systemTime"
+        },
+        {
+          "pgn": "127237:headingTrackControl",
+          "enabled": false
+        },
+        {
+          "pgn": "127250:vesselHeading",
+          "enabled": false
+        },
+        {
+          "pgn": "127258:magneticVariation",
+          "enabled": false
+        },
+        {
+          "pgn": "128259:speed",
+          "enabled": false
+        },
+        {
+          "pgn": "128267:waterDepth",
+          "enabled": false
+        },
+        {
+          "pgn": "128275:distanceLog",
+          "enabled": false
+        },
+        {
+          "pgn": "129025:positionRapidUpdate"
+        },
+        {
+          "pgn": "129026:cogSogRapidUpdate"
+        },
+        {
+          "pgn": "129029:gnssPositionData"
+        },
+        {
+          "pgn": "129283:crossTrackError",
+          "enabled": false
+        },
+        {
+          "pgn": "129284:navigationData",
+          "enabled": false
+        },
+        {
+          "pgn": "129285:navigationRouteWpInformation",
+          "enabled": false
+        },
+        {
+          "pgn": "129539:gnssDops"
+        },
+        {
+          "pgn": "129540:gnssSatsInView"
+        },
+        {
+          "pgn": "130074:routeAndWpServiceWpListWpNamePosition",
+          "enabled": false
+        },
+        {
+          "pgn": "130306:windData",
+          "enabled": false,
+          "only": {
+            "reference": [
+              2
+            ]
+          }
+        },
+        {
+          "pgn": "130310:environmentalParametersObsolete",
+          "enabled": false
+        },
+        {
+          "pgn": "130311:environmentalParameters",
+          "enabled": false,
+          "only": {
+            "temperatureSource": [
+              0
+            ]
+          }
+        },
+        {
+          "pgn": "130312:temperature",
+          "enabled": false,
+          "only": {
+            "source": [
+              0
+            ]
+          }
+        },
+        {
+          "pgn": "130577:directionData",
+          "enabled": false
+        },
+        {
+          "pgn": "130578:vesselSpeedComponents",
+          "enabled": false
+        }
+      ]
+    },
+    {
+      "id": "ais",
+      "model": "SIM Raymarine AIS700",
+      "enabled": true,
+      "manufacturer": 1851,
+      "device_class": 70,
+      "device_function": 140,
+      "address": 58,
+      "heartbeat": true,
+      "pgns": [
+        {
+          "pgn": "126992:systemTime"
+        },
+        {
+          "pgn": "129025:positionRapidUpdate"
+        },
+        {
+          "pgn": "129026:cogSogRapidUpdate"
+        },
+        {
+          "pgn": "129029:gnssPositionData"
+        },
+        {
+          "pgn": "129038:aisClassAPositionReport"
+        },
+        {
+          "pgn": "129039:aisClassBPositionReport"
+        },
+        {
+          "pgn": "129040:aisClassBExtendedPositionReport"
+        },
+        {
+          "pgn": "129041:aisAidsToNavigationAtonReport",
+          "enabled": false
+        },
+        {
+          "pgn": "129793:aisUtcAndDateReport",
+          "enabled": false
+        },
+        {
+          "pgn": "129794:aisClassAStaticAndVoyageRelatedData"
+        },
+        {
+          "pgn": "129795:aisAddressedBinaryMessage",
+          "enabled": false
+        },
+        {
+          "pgn": "129796:aisAcknowledge",
+          "enabled": false
+        },
+        {
+          "pgn": "129797:aisBinaryBroadcastMessage",
+          "enabled": false
+        },
+        {
+          "pgn": "129798:aisSarAircraftPositionReport",
+          "enabled": false
+        },
+        {
+          "pgn": "129801:aisAddressedSafetyRelatedMessage",
+          "enabled": false
+        },
+        {
+          "pgn": "129802:aisSafetyRelatedBroadcastMessage",
+          "enabled": false
+        },
+        {
+          "pgn": "129809:aisClassBStaticDataMsg24PartA"
+        },
+        {
+          "pgn": "129810:aisClassBStaticDataMsg24PartB"
+        }
+      ]
+    },
+    {
+      "id": "gateway",
+      "model": "SIM YDWG-02",
+      "enabled": true,
+      "manufacturer": 717,
+      "device_class": 25,
+      "device_function": 130,
+      "address": 57,
+      "heartbeat": false,
+      "pgns": []
+    }
+  ]
+}

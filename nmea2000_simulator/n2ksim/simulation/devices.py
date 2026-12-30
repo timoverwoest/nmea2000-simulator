@@ -72,30 +72,24 @@ class DeviceRegistry:
         self.load(profile)
 
     def load(self, profile: Profile) -> None:
-        """Replace all devices by those of a profile."""
+        """Replace the devices by those of a profile; what is equal stays."""
+        before = getattr(self, "_devices", {})
         self.profile = profile
-        # The address makes the number unique over all profiles.
-        self._devices = {
-            spec.key: Device(spec, spec.address, 1000 + spec.address)
-            for spec in profile.devices
-        }
+        self._devices: dict[str, Device] = {}
+        for spec in profile.devices:
+            device = before.get(spec.key)
+            if device is None or device.spec != spec:
+                # The address makes the number unique within the profile.
+                device = Device(spec, spec.address, 1000 + spec.address)
+            self._devices[spec.key] = device
 
     def __iter__(self) -> Iterator[Device]:
         """Iterate over the devices."""
         return iter(self._devices.values())
 
-    def device_for(self, entry: Entry) -> Device:
-        """Return the device which sends a PGN."""
-        key = self.profile.device_key(entry.definition.pgn, entry.category)
-        return self._devices[key]
-
     def senders_of(self, entry: Entry) -> list[Device]:
-        """Return all devices which send a PGN, the main one first."""
-        senders = [self.device_for(entry)]
-        second = self.profile.also.get(entry.definition.id)
-        if second is not None:
-            senders.append(self._devices[second])
-        return senders
+        """Return the devices which send a PGN, the main one first."""
+        return [self._devices[key] for key in self.profile.senders_of(entry)]
 
     def by_address(self, address: int) -> Device | None:
         """Return the online device at an address."""

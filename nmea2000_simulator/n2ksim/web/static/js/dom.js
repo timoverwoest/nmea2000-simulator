@@ -7,7 +7,8 @@ export const h = (tag, properties = {}, ...children) => {
     if (value === undefined || value === null || value === false) continue;
     if (name.startsWith("on")) {
       element.addEventListener(name.slice(2), value);
-    } else if (name in element && !name.startsWith("aria")) {
+    } else if (name in element && name !== "list") {
+      // The property "list" of an input can only be read.
       element[name] = value;
     } else {
       element.setAttribute(name, value === true ? "" : value);
@@ -65,6 +66,8 @@ export const toast = (text) => {
     element.hidden = true;
   }, 5000);
 };
+
+export const closeDialog = () => document.getElementById("dialog").close();
 
 export const showDialog = (title, content, closeText, onclose) => {
   const dialog = document.getElementById("dialog");
