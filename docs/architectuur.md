@@ -53,6 +53,11 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   een vaste grens. Zo verdringt het verkeer geen fouten en slijt de schijf niet.
 - **Live gegevens staan naast de wensen.** `World.conditions`, `sounding` en `traffic` bevatten wat bekend is;
   `None` betekent: gebruik de instelling van de gebruiker. Zo gaat er bij een storing niets verloren.
+- **Getij en kaartdiepte krijgen hetzelfde nulvlak.** De kaart telt vanaf LAT, het getijmodel vanaf gemiddeld
+  zeeniveau. `tides.py` zoekt LAT in een jaar aan waterstanden van hetzelfde model, zonder het weer (gemiddelde
+  over 25 uur). Zo valt een vaste afwijking van het model weg. Het echte LAT gaat over 19 jaar en ligt iets lager.
+- **Stroming is een beweging van het water.** `World` telt door het water en stroming op als vectoren. Schijnbare
+  wind hoort bij de beweging over de grond, ware wind bij het water.
 - **AIS volgt de ontvangst.** `traffic.py` onthoudt schepen en wat er nog door moet. De simulator zendt hooguit
   twintig schepen per seconde, en wacht als de bus vol is. Een nieuwer bericht vervangt het wachtende.
 - **Eén verbinding voor AIS.** Een Server-Sent Events-stream met een gebied van 55 zeemijl; na 5 zeemijl varen

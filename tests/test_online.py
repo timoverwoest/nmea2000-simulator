@@ -4,6 +4,7 @@ import asyncio
 from datetime import UTC, date, datetime, timedelta
 import json
 import math
+import time
 
 import aiohttp
 from aiohttp import web
@@ -31,9 +32,27 @@ SEA = {
     "wave_direction": 280,
     "wave_period": 5.5,
     "sea_surface_temperature": 6.5,
-    "ocean_current_velocity": 1.8,
-    "ocean_current_direction": 90,
 }
+
+
+def tide(level=1.0, speed=0.5, direction=90, hours=8760):
+    """Return a steady level of the sea, and a year with a tide of two meters."""
+    count, start = 197, int(time.time()) // 900 * 900 - 3600
+    return {
+        "minutely_15": {
+            "time": [start + 900 * index for index in range(count)],
+            "sea_level_height_msl": [level] * count,
+            "ocean_current_velocity": [speed] * count,
+            "ocean_current_direction": [direction] * count,
+        },
+        "hourly": {
+            "sea_level_height_msl": [
+                2 * math.cos(2 * math.pi * hour / 12.4206) for hour in range(hours)
+            ]
+        },
+    }
+
+
 SIZE = {"A": 80, "B": 20, "C": 6, "D": 10}
 
 
@@ -83,6 +102,7 @@ class Service:
         self.requests = []
         self.weather = WEATHER
         self.depth = {"avg": -21.5}
+        self.tide = tide()
         self.events = [position(), static()]
         self.refusal = None
         self.retry_after = "120"
@@ -99,6 +119,10 @@ class Service:
     async def serve_sea(self, request):
         self.requests.append(request)
         return web.json_response({"current": SEA})
+
+    async def serve_tide(self, request):
+        self.requests.append(request)
+        return web.json_response(self.tide)
 
     async def serve_depth(self, request):
         self.requests.append(request)
@@ -129,7 +153,7 @@ class Service:
 async def service():
     imitation = Service()
     app = web.Application()
-    for name in ("weather", "sea", "depth", "ais"):
+    for name in ("weather", "sea", "depth", "ais", "tide"):
         app.router.add_get(f"/{name}", getattr(imitation, f"serve_{name}"))
     runner = web.AppRunner(app, shutdown_timeout=0.1)
     await runner.setup()
@@ -138,7 +162,7 @@ async def service():
     port = site._server.sockets[0].getsockname()[1]
     root = f"http://127.0.0.1:{port}"
     imitation.addresses = Addresses(
-        *(f"{root}/{n}" for n in ("weather", "sea", "depth", "ais"))
+        *(f"{root}/{n}" for n in ("weather", "sea", "depth", "ais", "tide"))
     )
     yield imitation
     await runner.cleanup()
@@ -176,9 +200,12 @@ async def test_boat_gets_the_real_conditions(service, start):
     app = await start()
     world = app.simulator.world
     await until(lambda: world.sounding and world.conditions.wave_height)
-    await until(lambda: world.conditions.wind_speed)
+    await until(lambda: world.conditions.wind_speed and world.tides)
     await asyncio.sleep(0.3)
     assert world.sounding == 21.5
+    # One meter above the mean sea level is three above the lowest tide.
+    assert world.tide == pytest.approx(3, abs=0.05)
+    assert world.real_depth == pytest.approx(24.5, abs=0.05)
     assert world.pressure == 100_500
     assert world.air_temperature == ZERO_CELSIUS + 7.5
     assert world.water_temperature == ZERO_CELSIUS + 6.5
@@ -187,9 +214,10 @@ async def test_boat_gets_the_real_conditions(service, start):
     assert world.wind_speed == pytest.approx(8, abs=3)
     states = {name: item["state"] for name, item in app.online.summary().items()}
     assert states["weather"] == states["sea"] == states["depth"] == "live"
+    assert states["tide"] == "live"
     assert app.web.status()["live"] == {"wind": True, "depth": True}
     # The contact address goes to nobody but the AIS service.
-    for path in ("/weather", "/sea", "/depth"):
+    for path in ("/weather", "/sea", "/depth", "/tide"):
         assert "example.org" not in service.seen(path)[0].headers["User-Agent"]
 
 
@@ -200,6 +228,7 @@ async def test_wishes_return_when_live_data_is_switched_off(service, start):
     app.simulator.control({"real_surroundings": False})
     await until(lambda: world.sounding is None)
     assert world.conditions == Conditions()
+    assert world.tides is None
     assert app.online.summary()["weather"] == {"state": "off", "age": None}
 
 
@@ -208,6 +237,34 @@ async def test_nothing_is_asked_while_sending_is_off(service, start):
     app.bus.sending = False
     await asyncio.sleep(1.3)
     assert service.requests == []
+
+
+async def test_lake_without_tide_has_the_depth_of_the_chart(service, start):
+    service.tide = tide(None, None, None)
+    service.tide["hourly"]["sea_level_height_msl"] = [None] * 8760
+    app = await start()
+    world = app.simulator.world
+    await until(lambda: app.online.summary()["tide"]["state"] == "nothing")
+    await until(lambda: world.sounding and world.current_drift == 0)
+    assert (world.tide, world.real_depth) == (None, 21.5)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"time": [0, 1, 2]},
+        {"time": []},
+        {"time": None},
+        {"ocean_current_direction": [90]},
+        {"sea_level_height_msl": "high"},
+    ],
+)
+async def test_unexpected_tide_is_an_error_and_nothing_more(service, start, change):
+    service.tide["minutely_15"] |= change
+    app = await start()
+    await until(lambda: app.online.summary()["tide"]["state"] == "error")
+    assert app.simulator.world.tides is None
+    await until(lambda: app.simulator.world.sounding)
 
 
 async def test_unknown_depth_leaves_the_choice_of_the_user(service, start):
@@ -232,7 +289,7 @@ async def test_unexpected_answer_is_an_error_and_nothing_more(service, start, an
 
 @pytest.mark.parametrize(
     "answer",
-    [b"[" * 60_000, b'{"current": "' + b"x" * 70_000 + b'"}', b"\xff"],
+    [b"[" * 60_000, b'{"current": "' + b"x" * 600_000 + b'"}', b"\xff"],
     ids=["endless brackets", "too long", "no text"],
 )
 async def test_harmful_answer_does_not_stop_the_app(service, start, answer):

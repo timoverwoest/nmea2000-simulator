@@ -144,17 +144,35 @@ echte omstandigheden op die plek op:
 | Wat | Bron | Wanneer opnieuw |
 | --- | --- | --- |
 | Wind, windstoten, temperatuur, luchtdruk en luchtvochtigheid | Open-Meteo | elk kwartier, of na 5 zeemijl |
-| Golven, stroming en watertemperatuur | Open-Meteo Marine | elk kwartier, of na 5 zeemijl |
+| Golven en watertemperatuur | Open-Meteo Marine | elk kwartier, of na 5 zeemijl |
+| Getij en stroming, voor twee dagen vooruit | Open-Meteo Marine | elke 6 uur, of na 5 zeemijl |
 | Diepte | EMODnet Bathymetry, alleen rond Europa | elke 250 meter |
 | Schepen binnen 50 zeemijl | Open Waters AIS | doorlopend |
 
 - **De golven** laten de boot rollen, stampen en rijzen, afhankelijk van hun hoogte, periode en richting.
-- **Wind en diepte** kun je niet zelf kiezen zolang er live gegevens zijn. Zet **Echt weer, zee en diepte**
+- **Wind en diepte** kun je niet zelf kiezen zolang er live gegevens zijn. Zet **Echt weer, zee, getij en
+  diepte**
   uit om dat wel te doen.
 - **Zonder verbinding** gelden de laatste waarden, en anders je eigen instellingen. De app probeert het
   steeds minder vaak opnieuw, tot eens per kwartier.
-- **De diepte** is die van de zeekaart bij laag water, zonder getij. In havens en op binnenwater is ze vaak
-  onbekend; dan geldt je eigen instelling.
+- **De diepte** is de kaartdiepte plus het getij, van het wateroppervlak tot de bodem. Is de kaartdiepte
+  onbekend, zoals vaak in havens, dan geldt je eigen instelling.
+
+### Getij en stroming
+
+- **Kaartdiepte:** EMODnet telt vanaf het laagste astronomische getij (LAT), dus zonder getij.
+- **Getij:** Open-Meteo geeft de waterstand met getij en de invloed van het weer, maar ten opzichte van
+  gemiddeld zeeniveau. De app haalt daarom ook een jaar aan waterstanden op en zoekt daarin het laagste getij.
+  Het overzicht toont de kaartdiepte en het getij apart.
+- **Droogvallende platen** hebben alleen water als het getij hoog genoeg is; de diepte is minstens 0,5 meter.
+- **Stroming** neemt de boot mee: koers en snelheid over de grond veranderen, het log niet. De boot zeilt in de
+  wind ten opzichte van het water, en dat is ook de ware wind die de instrumenten tonen.
+- **Verlijering:** onder zeil drijft de boot enkele graden van de wind af.
+- **Voor anker** ligt de boot in de richting van wind en stroming, en meet het log het water dat langs stroomt.
+  **Afgemeerd** is er wel getij, maar geen stroming.
+- **Nauwkeurigheid:** het model heeft vakken van ongeveer 8 kilometer. Bij de kust, in geulen en op
+  riviermondingen wijkt het af. Gebruik het nooit om te navigeren.
+- **Zonder live gegevens** is er geen getij, en een vaste stroming van 0,3 knoop.
 
 ### Echte schepen
 

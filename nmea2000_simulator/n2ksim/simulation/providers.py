@@ -31,6 +31,8 @@ type Provider = Callable[[World], list[Values]]
 TRUE, MAGNETIC = 0, 1
 _WIND_APPARENT, _WIND_TRUE_NORTH, _WIND_TRUE_BOAT = 2, 0, 3
 _SATELLITES = 9
+# How far the transducer is below the surface.
+_TRANSDUCER = 0.4
 _NAV_STATUS = {
     Scenario.MOTORING: 0,
     Scenario.ANCHORED: 1,
@@ -88,7 +90,7 @@ def _wind(world: World) -> list[Values]:
         },
         {
             "sid": _sid(world),
-            "windSpeed": world.wind_speed,
+            "windSpeed": world.water_wind[0],
             "windAngle": world.true_wind_angle,
             "reference": _WIND_TRUE_BOAT,
         },
@@ -302,8 +304,9 @@ def _depth(world: World) -> list[Values]:
     return [
         {
             "sid": _sid(world),
-            "depth": world.depth + world.noise(0.03),
-            "offset": -0.4,
+            # Below the transducer; the offset makes it the depth from the surface.
+            "depth": max(0, world.depth - _TRANSDUCER + world.noise(0.03)),
+            "offset": _TRANSDUCER,
             "range": 100,
         }
     ]
@@ -602,7 +605,7 @@ PROVIDERS: Mapping[str, Provider] = {
     "rateOfTurn": _one(lambda w: {"rate": w.rate_of_turn}),
     "heave": _one(lambda w: {"heave": w.heave}),
     "magneticVariation": _one(lambda w: {"source": 9, "variation": w.variation}),
-    "leewayAngle": _one(lambda w: {"leewayAngle": -w.roll / 5}),
+    "leewayAngle": _one(lambda w: {"leewayAngle": w.leeway}),
     "positionRapidUpdate": _one(
         lambda w: {"latitude": w.latitude, "longitude": w.longitude}
     ),
@@ -652,6 +655,7 @@ PROVIDERS: Mapping[str, Provider] = {
     "vesselSpeedComponents": _one(
         lambda w: {
             "longitudinalSpeedWaterReferenced": w.speed_water,
+            "transverseSpeedWaterReferenced": w.speed_water * math.tan(w.leeway),
             "longitudinalSpeedGroundReferenced": w.speed_ground
             * math.cos(w.course - w.heading),
             "transverseSpeedGroundReferenced": w.speed_ground

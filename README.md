@@ -11,7 +11,7 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
 - **Two sets of equipment**: everything, or an example boat with real models of Airmar, Garmin,
   B&G, Raymarine, and Yacht Devices.
 - **Your own polar diagram**: load a CSV file, and choose how well the boat is sailed.
-- **Real conditions**: weather, waves, current, depth, and AIS vessels at the place of the simulated
+- **Real conditions**: weather, waves, tide, current, depth, and AIS vessels at the place of the simulated
   boat. You can switch them off.
 - **Real network behavior**: the devices claim an address and answer requests.
 - **A Wi-Fi gateway as on board**: three servers like those of a Yacht Devices YDWG-02, with NMEA 0183
@@ -58,14 +58,14 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 
 | Part | Status on 2026-12-30 |
 | --- | --- |
-| Version | 0.3.0 |
-| Tests | 317 passed on macOS and in the CI, including real TCP and UDP connections |
+| Version | 0.4.0 |
+| Tests | 346 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Load | measured on a Mac: about 4% of a processor core with three clients, 26% when two clients flood the app; on an Intel NUC with Home Assistant 7 to 8% of a core and 39 MB of memory with only Signal K connected |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; version 0.2.0 runs on an Intel NUC with Home Assistant; **not tested yet** on aarch64 |
 | Real Signal K | works in both directions over RAW on TCP port 1457; from Signal K, only its own heartbeat was checked |
 | App on iOS | works; vessels (AIS) in the app **not tested yet** |
-| Live weather, waves, and depth | tested with the real services |
+| Live weather, waves, tide, current, and depth | tested with the real services; tide and current were **not compared** with measurements |
 | Live AIS | tested with a recording of 1646 real messages; **not tested yet** with a lasting connection |
 | Home Assistant as a client | **not tested yet** |
 | PGNs of the example boat | from the documentation of the manufacturers; some intervals are an **assumption** |

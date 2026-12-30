@@ -8,6 +8,7 @@ const degrees = (value) => `${number(value)}°`;
 const knots = (value) => `${number(value, 1)} kn`;
 const celsius = (value) => `${number(value, 1)} °C`;
 const percent = (value) => `${number(value)} %`;
+const meters = (value) => (value === null ? "–" : `${number(value, 1)} m`);
 
 const coordinate = (value, positive, negative) => {
   const size = Math.abs(value);
@@ -28,7 +29,9 @@ const BOAT = [
   ["speed_ground", (b) => knots(b.speed_ground)],
   ["polar_speed", (b) => knots(b.polar_speed)],
   ["performance_now", (b) => percent(b.performance)],
-  ["water_depth", (b) => `${number(b.depth, 1)} m`],
+  ["water_depth", (b) => meters(b.depth)],
+  ["chart_depth", (b) => meters(b.chart_depth)],
+  ["tide", (b) => meters(b.tide)],
   [
     "wind_apparent",
     (b) => `${knots(b.wind_speed_apparent)} ${degrees(b.wind_angle_apparent)}`,

@@ -49,7 +49,8 @@ vertraging in milliseconden (`longest_delay_ms`).
 
 `online` in de status toont elke bron van live gegevens: `state` (`off`, `waiting`, `live`, `nothing`, `error`
 of `contact`) en `age` in seconden; bij `ais` ook `ships` en `credits`. `live` zegt of de wind en de diepte nu
-van zo'n bron komen. `polar` beschrijft de polar, of is `null`.
+van zo'n bron komen. `boat` bevat `depth` (oppervlak tot bodem), `chart_depth` (bij LAT) en `tide` (boven LAT),
+in meters of `null`. `polar` beschrijft de polar, of is `null`.
 
 `values` in de streams en de geschiedenis bevat per veld met een waarde: naam, waarde, eenheid en
 betekenis. De webinterface rekent de eenheden om, bijvoorbeeld van radialen naar graden.

@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.4.0 - 2026-12-30
+
+- **Getij.** De diepte is nu de kaartdiepte plus het getij van dat moment. Het overzicht toont beide apart.
+- **Stroming per kwartier.** De stroming draait en verandert met het getij mee, en blijft twee dagen vooruit
+  bekend als internet wegvalt.
+- **Stroming werkt overal door.** De boot zeilt in de wind ten opzichte van het water, en voor anker ligt hij in
+  de stroom en meet het log het water dat langs stroomt. Eerder telde de stroming alleen mee in koers en
+  snelheid over de grond.
+- **Verlijering.** Onder zeil drijft de boot enkele graden van de wind af.
+- **Dieptemeter.** De meter zendt de diepte onder de transducer met de afstand tot het wateroppervlak. Een
+  plotter of Signal K toont daardoor mogelijk een andere diepte dan voorheen.
+
 ## 0.3.0 - 2026-12-30
 
 - **Zeilen met je eigen polar.** Kies in de webinterface een CSV-bestand; de boot zeilt dan volgens die

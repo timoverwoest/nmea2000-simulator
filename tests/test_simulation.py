@@ -334,8 +334,9 @@ def test_apparent_wind_comes_from_ahead_when_motoring_in_a_calm():
     for _ in range(1000):
         world.step(0.1)
     speed, angle = world.apparent_wind
-    assert speed == pytest.approx(world.speed_water)
-    assert math.cos(angle) == pytest.approx(1)
+    # Without wind, only the movement over the ground can be felt.
+    assert speed == pytest.approx(world.speed_ground)
+    assert math.cos(angle) == pytest.approx(math.cos(world.course - world.heading))
 
 
 def test_a_month_of_simulation_stays_plausible():

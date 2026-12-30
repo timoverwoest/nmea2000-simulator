@@ -33,6 +33,7 @@ class Addresses:
     sea: str = "https://marine-api.open-meteo.com/v1/marine"
     depth: str = "https://rest.emodnet-bathymetry.eu/depth_sample"
     ais: str = "https://ais.openwaters.io/v1/stream"
+    tide: str = "https://marine-api.open-meteo.com/v1/marine"
 
 
 class State(StrEnum):

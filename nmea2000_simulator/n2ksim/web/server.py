@@ -221,9 +221,11 @@ class WebServer:
                 "speed_water": world.speed_water / KNOT,
                 "speed_ground": world.speed_ground / KNOT,
                 "depth": world.depth,
+                "chart_depth": None if world.real_depth is None else world.sounding,
+                "tide": world.tide,
                 "wind_speed_apparent": apparent_speed / KNOT,
                 "wind_angle_apparent": math.degrees(apparent_angle),
-                "wind_speed_true": world.wind_speed / KNOT,
+                "wind_speed_true": world.water_wind[0] / KNOT,
                 "wind_angle_true": math.degrees(world.true_wind_angle),
                 "roll": math.degrees(world.roll),
                 "rudder": math.degrees(world.rudder),
@@ -254,7 +256,7 @@ class WebServer:
             "online": self._online.summary(),
             "live": {
                 "wind": real.wind_speed is not None,
-                "depth": world.sounding is not None,
+                "depth": world.real_depth is not None,
             },
             "traffic": traffic,
             "bus": {

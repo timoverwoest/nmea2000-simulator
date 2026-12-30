@@ -7,15 +7,18 @@ The units are SI, angles are in radians and positions in degrees.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
 import math
 import random
+import time
 from typing import TYPE_CHECKING
 
 from .polar import Polar
 
 if TYPE_CHECKING:
+    from .tides import Tides
     from .traffic import Traffic
 
 NAUTICAL_MILE = 1852
@@ -37,6 +40,12 @@ _GUSTINESS = 0.12
 _MAX_GUSTINESS = 0.35
 # Waves shorter than this only shake the boat a little.
 _LONG_WAVE = 30
+# Water is about 835 times as heavy as air: with as much of the boat below the water
+# as above it, a current pushes as hard as a wind of 29 times its speed.
+_WIND_TO_CURRENT = 29
+# A yacht slips a few degrees sideways when it heels.
+_LEEWAY_PER_HEEL = 0.2
+_MIN_DEPTH = 0.5
 
 
 class Scenario(StrEnum):
@@ -92,11 +101,9 @@ class Conditions:
     humidity: float | None = None
     wave_height: float | None = None
     wave_period: float | None = None
-    # Where the waves come from, and where the current goes to.
+    # Where the waves come from.
     wave_direction: float | None = None
     water_temperature: float | None = None
-    current_set: float | None = None
-    current_drift: float | None = None
 
 
 def _targets() -> list[Target]:
@@ -137,7 +144,10 @@ class World:
     real_ais: bool = True
     traffic: Traffic | None = None
     conditions: Conditions = Conditions()
+    # The depth on the chart, at the lowest astronomical tide; negative falls dry.
     sounding: float | None = None
+    tides: Tides | None = None
+    clock: Callable[[], float] = time.time
 
     # Position on open water: the German Bight.
     start: tuple[float, float] = _START
@@ -152,9 +162,13 @@ class World:
     roll: float = 0
     pitch: float = 0
     heave: float = 0
+    heel: float = 0
     wind_speed: float = 14 * KNOT
     wind_direction: float = math.radians(330)
+    # From the surface to the bottom, and the part of it which is tide.
     depth: float = 4.5
+    tide: float | None = None
+    # Where the water goes to, and how fast.
     current_set: float = _CURRENT[0]
     current_drift: float = _CURRENT[1]
     variation: float = math.radians(2.5)
@@ -182,6 +196,7 @@ class World:
     _form_goal: float = field(default=0, init=False, repr=False)
     _form_until: float = field(default=0, init=False, repr=False)
     _wave_phase: float = field(default=0, init=False, repr=False)
+    _track: float = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         """Seed the noise, so that a run can be repeated."""
@@ -200,14 +215,34 @@ class World:
         return self.engine_rpm > 0
 
     @property
+    def current(self) -> tuple[float, float]:
+        """Return the velocity of the water to the north and to the east."""
+        return (
+            self.current_drift * math.cos(self.current_set),
+            self.current_drift * math.sin(self.current_set),
+        )
+
+    @property
+    def leeway(self) -> float:
+        """Return how far the boat slips off its heading; to starboard is positive."""
+        if self.scenario is not Scenario.SAILING:
+            return 0.0
+        return self.heel * _LEEWAY_PER_HEEL
+
+    @property
     def ground_velocity(self) -> tuple[float, float]:
-        """Return the velocity over ground to the north and to the east."""
-        north = self.speed_water * math.cos(self.heading)
-        east = self.speed_water * math.sin(self.heading)
-        if self.under_way:
-            north += self.current_drift * math.cos(self.current_set)
-            east += self.current_drift * math.sin(self.current_set)
-        return north, east
+        """Return the velocity over ground to the north and to the east.
+
+        The boat moves through the water, and the water takes the boat along.
+        """
+        if not self.under_way:
+            return 0.0, 0.0
+        through_water = self.speed_water / math.cos(self.leeway)
+        north, east = self.current
+        return (
+            north + through_water * math.cos(self.heading + self.leeway),
+            east + through_water * math.sin(self.heading + self.leeway),
+        )
 
     @property
     def speed_ground(self) -> float:
@@ -228,15 +263,37 @@ class World:
     @property
     def apparent_wind(self) -> tuple[float, float]:
         """Return the speed and the angle of the wind as felt on board."""
-        angle = self.wind_direction - self.heading
-        ahead = self.wind_speed * math.cos(angle) + self.speed_water
-        aside = self.wind_speed * math.sin(angle)
-        return math.hypot(ahead, aside), wrap(math.atan2(aside, ahead))
+        speed, direction = self._wind_over(*self.ground_velocity)
+        return speed, wrap(direction - self.heading)
+
+    @property
+    def water_wind(self) -> tuple[float, float]:
+        """Return the speed and the direction of the wind over the moving water.
+
+        This is the wind in which a boat sails, and the true wind of the instruments.
+        """
+        return self._wind_over(*self.current)
+
+    def _wind_over(self, north: float, east: float) -> tuple[float, float]:
+        """Return the wind for something which moves over the ground."""
+        north += self.wind_speed * math.cos(self.wind_direction)
+        east += self.wind_speed * math.sin(self.wind_direction)
+        return math.hypot(north, east), wrap(math.atan2(east, north))
 
     @property
     def true_wind_angle(self) -> float:
         """Return the angle between the bow and the true wind."""
-        return wrap(self.wind_direction - self.heading)
+        return wrap(self.water_wind[1] - self.heading)
+
+    @property
+    def real_depth(self) -> float | None:
+        """Return the depth of the chart with the tide, or None when it is unknown."""
+        if self.sounding is None:
+            return None
+        # What even the highest tide does not reach is land.
+        if self.sounding <= -(self.tides.range if self.tides else 0):
+            return None
+        return max(_MIN_DEPTH, self.sounding + (self.tide or 0))
 
     @property
     def waypoint(self) -> tuple[float, float]:
@@ -252,8 +309,8 @@ class World:
     def polar_speed(self) -> float:
         """Return the speed which the polar diagram promises in this wind."""
         if self.polar is None:
-            return sailing_speed(self.wind_speed, self.true_wind_angle)
-        knots = self.wind_speed / KNOT
+            return sailing_speed(self.water_wind[0], self.true_wind_angle)
+        knots = self.water_wind[0] / KNOT
         return self.polar.speed(knots, math.degrees(self.true_wind_angle)) * KNOT
 
     @property
@@ -282,7 +339,7 @@ class World:
     def forget_surroundings(self) -> None:
         """Return to the wishes of the user."""
         self.conditions = Conditions()
-        self.sounding = None
+        self.sounding = self.tides = None
 
     def step(self, seconds: float) -> None:
         """Move the boat forward in time."""
@@ -322,7 +379,7 @@ class World:
             return
         if self.scenario is Scenario.ANCHORED:
             swing = math.radians(18) * math.sin(self.time / 40)
-            error = angle_between(self.heading, self.wind_direction + swing)
+            error = angle_between(self.heading, self._anchored_direction() + swing)
         else:
             yaw = math.radians(3) * math.sin(self.time / 11)
             error = angle_between(self.heading, self.target_heading + yaw)
@@ -332,6 +389,15 @@ class World:
         blend = 1 - math.exp(-seconds / 1.5)
         self.rate_of_turn += (wanted_rate - self.rate_of_turn) * blend
         self.heading = wrap(self.heading + self.rate_of_turn * seconds)
+
+    def _anchored_direction(self) -> float:
+        """Return where a boat at anchor points: into the wind and the current."""
+        north, east = self.current
+        wind = (self.wind_speed / _WIND_TO_CURRENT) ** 2
+        # The push grows with the square of the speed.
+        north = wind * math.cos(self.wind_direction) - north * self.current_drift
+        east = wind * math.sin(self.wind_direction) - east * self.current_drift
+        return math.atan2(east, north)
 
     def _step_form(self, seconds: float) -> None:
         """Let the performance wander, always within its limits."""
@@ -346,15 +412,21 @@ class World:
             wanted = 6.2 * KNOT * self.engine_rpm / _CRUISE_RPM
         elif self.scenario is Scenario.SAILING:
             wanted = self.polar_speed * self.performance_now
+        elif self.scenario is Scenario.ANCHORED:
+            # The boat lies still, and the log measures the water which flows past.
+            wanted = max(
+                0.0, -self.current_drift * math.cos(self.current_set - self.heading)
+            )
         self.speed_water += (wanted - self.speed_water) * (1 - math.exp(-seconds / 12))
 
     def _step_motion(self, seconds: float) -> None:
         shelter = 0.2 if self.scenario is Scenario.MOORED else 1.0
-        heel = 0.0
+        self.heel = 0.0
         if self.scenario is Scenario.SAILING:
-            heel = -math.radians(1.6) * self.wind_speed * math.sin(self.true_wind_angle)
+            push = self.water_wind[0] * math.sin(self.true_wind_angle)
+            self.heel = clamp(-math.radians(1.6) * push, -0.45, 0.45)
         roll, self.pitch, self.heave = self._in_waves(seconds, shelter)
-        self.roll = clamp(heel, -0.45, 0.45) + roll
+        self.roll = self.heel + roll
 
     def _in_waves(self, seconds: float, shelter: float) -> tuple[float, float, float]:
         """Return how the waves roll, pitch and lift the boat."""
@@ -394,6 +466,7 @@ class World:
         distance = self.speed_water * seconds
         self.trip_distance += distance
         self.total_distance += distance
+        self._track += self.speed_ground * seconds
         for target in self.targets:
             target.latitude, target.longitude = move(
                 target.latitude,
@@ -448,13 +521,15 @@ class World:
         )
 
     def _step_surroundings(self, seconds: float) -> None:
-        small = 0.3 * math.sin(self.trip_distance / 95)
-        if self.sounding is None:
-            large = 0.8 * math.sin(self.trip_distance / 420)
+        self._step_tide()
+        small = 0.3 * math.sin(self._track / 95)
+        real_depth = self.real_depth
+        if real_depth is None:
+            large = 0.8 * math.sin(self._track / 420)
             self.depth = max(1.0, self.base_depth + large + small)
         else:
             # The bottom slopes from one sounding to the next.
-            goal = max(0.5, self.sounding + small)
+            goal = max(_MIN_DEPTH, real_depth + small)
             self.depth += (goal - self.depth) * (1 - math.exp(-seconds / 15))
         real = self.conditions
         self.pressure = _known(
@@ -469,8 +544,19 @@ class World:
             ZERO_CELSIUS + 16.5 + 0.3 * math.sin(self.time / 2700),
         )
         self.humidity = _known(real.humidity, 68 + 6 * math.sin(self.time / 4100))
-        self.current_set = _known(real.current_set, _CURRENT[0])
-        self.current_drift = _known(real.current_drift, _CURRENT[1])
+
+    def _step_tide(self) -> None:
+        now = self.clock()
+        self.tide = None
+        self.current_set, self.current_drift = _CURRENT
+        if self.tides is not None and self.tides.covers(now):
+            self.tide = self.tides.height(now)
+            north, east = self.tides.current(now)
+            self.current_set = wrap(math.atan2(east, north))
+            self.current_drift = math.hypot(north, east)
+        if self.scenario is Scenario.MOORED:
+            # A harbor has the tide, and shelters from the current.
+            self.current_drift = 0.0
 
 
 def _known(real: float | None, simulated: float) -> float:

@@ -3,7 +3,7 @@ import { control } from "./controls.js";
 import { field, h, setText } from "./dom.js";
 import { t } from "./i18n.js";
 
-const SOURCES = ["weather", "sea", "depth", "ais"];
+const SOURCES = ["weather", "sea", "tide", "depth", "ais"];
 
 const describe = (name, source) => {
   const parts = [t(`source_${source.state}`)];

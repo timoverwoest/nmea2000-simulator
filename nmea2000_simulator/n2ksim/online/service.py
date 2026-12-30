@@ -62,6 +62,7 @@ class Online:
         return {
             "weather": self._surroundings.weather.status.summary(),
             "sea": self._surroundings.sea.status.summary(),
+            "tide": self._surroundings.tide.status.summary(),
             "depth": self._surroundings.depth.status.summary(),
             "ais": self._ais.summary(),
         }

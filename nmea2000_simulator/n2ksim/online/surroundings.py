@@ -1,10 +1,11 @@
-"""The weather, the sea and the depth at the position of the boat."""
+"""The weather, the sea, the tide and the depth at the position of the boat."""
 
 from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 import json
 import logging
 import math
@@ -12,6 +13,7 @@ from typing import Any
 
 import aiohttp
 
+from ..simulation.tides import Tides, tidal_limits
 from ..simulation.world import NAUTICAL_MILE, ZERO_CELSIUS, World, distance
 from .source import SOURCE_ERRORS, Addresses, State, Status
 
@@ -25,25 +27,28 @@ _REFRESH_METERS = 5 * NAUTICAL_MILE
 # The grid of EMODnet has cells of about 115 meters.
 _DEPTH_METERS = 250
 _DEPTH_SECONDS = 15
+# A tide is predicted for two days, so that a lost connection does no harm.
+_TIDE_REFRESH_SECONDS = 6 * 3600
+_TIDE_HOURS = 48
+_TIDE_STEP = 900
 _WEATHER = {
     "current": "temperature_2m,relative_humidity_2m,pressure_msl,wind_speed_10m,"
     "wind_direction_10m,wind_gusts_10m",
     "wind_speed_unit": "ms",
 }
-_SEA = {
-    "current": "wave_height,wave_direction,wave_period,sea_surface_temperature,"
-    "ocean_current_velocity,ocean_current_direction"
-}
-_KMH = 1 / 3.6
-# A real answer has a few hundred bytes.
-_MAX_ANSWER = 64 * 1024
+_SEA = {"current": "wave_height,wave_direction,wave_period,sea_surface_temperature"}
+# A real answer has a few hundred bytes, and one with a year of tides 150 kilobytes.
+_MAX_ANSWER = 512 * 1024
 
 
 class _Task:
     """When one source was last asked, and where."""
 
-    def __init__(self, status: Status, seconds: float, meters: float) -> None:
+    def __init__(
+        self, status: Status, seconds: float, meters: float, refresh: float
+    ) -> None:
         self.status = status
+        self._refresh = refresh
         self._seconds = seconds
         self._meters = meters
         self._place: tuple[float, float] | None = None
@@ -53,12 +58,12 @@ class _Task:
         self._place = None
         self.status.reset(state)
 
-    def is_due(self, world: World, now: float, refresh: float) -> bool:
+    def is_due(self, world: World, now: float) -> bool:
         if now < self.status.retry_at:
             return False
         if self._place is None or self.status.state is State.ERROR:
             return True
-        if now - self._time >= refresh:
+        if now - self._time >= self._refresh:
             return True
         away = distance(*self._place, world.latitude, world.longitude)
         return away >= self._meters and now - self._time >= self._seconds
@@ -83,9 +88,10 @@ class Surroundings:
         self._addresses = addresses
         self._clock = clock
         self._start: tuple[float, float] | None = None
-        self.weather = _Task(Status(clock), 60, _REFRESH_METERS)
-        self.sea = _Task(Status(clock), 60, _REFRESH_METERS)
-        self.depth = _Task(Status(clock), _DEPTH_SECONDS, _DEPTH_METERS)
+        self.weather = _Task(Status(clock), 60, _REFRESH_METERS, _REFRESH_SECONDS)
+        self.sea = _Task(Status(clock), 60, _REFRESH_METERS, _REFRESH_SECONDS)
+        self.tide = _Task(Status(clock), 60, _REFRESH_METERS, _TIDE_REFRESH_SECONDS)
+        self.depth = _Task(Status(clock), _DEPTH_SECONDS, _DEPTH_METERS, math.inf)
 
     async def run(self, session: aiohttp.ClientSession) -> None:
         """Follow the boat until cancelled."""
@@ -95,7 +101,7 @@ class Surroundings:
 
     async def update(self, session: aiohttp.ClientSession) -> None:
         """Ask every source which is due."""
-        tasks = (self.weather, self.sea, self.depth)
+        tasks = (self.weather, self.sea, self.tide, self.depth)
         if not self._is_wanted():
             if self._start is not None:
                 self._start = None
@@ -112,6 +118,13 @@ class Surroundings:
                 session, self.weather, self._addresses.weather, _WEATHER, self._weather
             ),
             self._ask(session, self.sea, self._addresses.sea, _SEA, self._sea),
+            self._ask(
+                session,
+                self.tide,
+                self._addresses.tide,
+                _tide_query(datetime.now(UTC)),
+                self._tide,
+            ),
             self._ask(session, self.depth, self._addresses.depth, None, self._depth),
         )
 
@@ -124,8 +137,7 @@ class Surroundings:
         use: Callable[[Any], bool],
     ) -> None:
         world, now = self._world, self._clock()
-        refresh = math.inf if parameters is None else _REFRESH_SECONDS
-        if not task.is_due(world, now, refresh):
+        if not task.is_due(world, now):
             return
         start, place = world.start, (world.latitude, world.longitude)
         latitude, longitude = (f"{value:.4f}" for value in place)
@@ -167,23 +179,46 @@ class Surroundings:
 
     def _sea(self, data: Any) -> bool:
         read = _reader(data)
-        velocity = read("ocean_current_velocity", 0, 40)
         self._world.conditions = replace(
             self._world.conditions,
             wave_height=read("wave_height", 0, 30),
             wave_period=read("wave_period", 0, 40),
             wave_direction=_radians(read("wave_direction", 0, 360)),
             water_temperature=_kelvin(read("sea_surface_temperature", -5, 45)),
-            current_set=_radians(read("ocean_current_direction", 0, 360)),
-            current_drift=None if velocity is None else velocity * _KMH,
         )
         return self._world.conditions.wave_height is not None
 
+    def _tide(self, data: Any) -> bool:
+        times = _series(data, "minutely_15", "time", 0, 1e11)
+        levels = _series(data, "minutely_15", "sea_level_height_msl", -20, 20)
+        speeds = _series(data, "minutely_15", "ocean_current_velocity", 0, 12)
+        directions = _series(data, "minutely_15", "ocean_current_direction", 0, 360)
+        year = _series(data, "hourly", "sea_level_height_msl", -20, 20)
+        if len(times) < 2 or not len(times) == len(levels) == len(speeds):
+            raise ValueError("the series differ in length")
+        start = times[0] or 0
+        if times != [start + _TIDE_STEP * index for index in range(len(times))]:
+            raise ValueError("the times are not regular")
+        # Directions can not be averaged, but north and east can.
+        currents = [
+            None
+            if speed is None or direction is None
+            else (
+                speed * math.cos(math.radians(direction)),
+                speed * math.sin(math.radians(direction)),
+            )
+            for speed, direction in zip(speeds, directions, strict=True)
+        ]
+        self._world.tides = Tides(
+            start, _TIDE_STEP, levels, currents, tidal_limits(year)
+        )
+        return levels[0] is not None
+
     def _depth(self, data: Any) -> bool:
+        # The chart counts from the lowest astronomical tide, and below it is negative.
         average = None if data is None else _value(data, "avg", -12_000, 9000)
-        # Below the lowest tide is negative; the rest is land.
-        self._world.sounding = -average if average is not None and average < 0 else None
-        return self._world.sounding is not None
+        self._world.sounding = None if average is None else -average
+        return self._world.real_depth is not None
 
 
 async def _read(answer: aiohttp.ClientResponse) -> Any:
@@ -194,6 +229,36 @@ async def _read(answer: aiohttp.ClientResponse) -> Any:
         if len(text) > _MAX_ANSWER:
             raise ValueError("the answer is too long")
     return json.loads(text)
+
+
+def _tide_query(now: datetime) -> dict[str, str]:
+    """Ask for the coming days, and for a year to find the lowest tide in."""
+    hour = now.replace(minute=0, second=0, microsecond=0, tzinfo=None)
+
+    def at(**distance: int) -> str:
+        return (hour + timedelta(**distance)).isoformat(timespec="minutes")
+
+    return {
+        "hourly": "sea_level_height_msl",
+        "start_hour": at(days=-367),
+        "end_hour": at(days=-2),
+        "minutely_15": "sea_level_height_msl,ocean_current_velocity,"
+        "ocean_current_direction",
+        "start_minutely_15": at(hours=-1),
+        "end_minutely_15": at(hours=_TIDE_HOURS),
+        "timeformat": "unixtime",
+        "wind_speed_unit": "ms",
+    }
+
+
+def _series(
+    data: Any, group: str, name: str, low: float, high: float
+) -> list[float | None]:
+    values = data.get(group) if isinstance(data, dict) else None
+    values = values.get(name) if isinstance(values, dict) else None
+    if not isinstance(values, list):
+        raise TypeError("unexpected answer")
+    return [_checked(value, low, high) for value in values]
 
 
 def _reader(data: Any) -> Callable[[str, float, float], float | None]:
@@ -207,7 +272,11 @@ def _value(data: Any, name: str, low: float, high: float) -> float | None:
     """Return a value, or None when it is missing or impossible."""
     if not isinstance(data, dict):
         raise TypeError("unexpected answer")
-    value = data.get(name)
+    return _checked(data.get(name), low, high)
+
+
+def _checked(value: Any, low: float, high: float) -> float | None:
+    """Return a number within its limits, or None."""
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return float(value) if low <= value <= high else None
