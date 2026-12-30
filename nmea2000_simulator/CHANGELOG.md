@@ -16,6 +16,8 @@
   vertraging en de PGN's die waarden missen.
 - **Bescherming van Home Assistant.** Een server die te veel zendt, wordt afgeremd. Gebruikt de app te
   veel van de processor, dan stopt ze zelf met zenden en ontvangen.
+- **Foutopsporing.** Onder Verbindingen leg je details en al het busverkeer vast en download je het logboek,
+  zonder IP-adressen.
 - **Tijden kloppen.** Een bericht krijgt de tijd waarop het over de bus gaat, ook als het moest wachten.
 - **Ontvangen is completer.** Het logboek slaat bij druk verkeer minder berichten over, en zoeken werkt ook
   als de lijst stilstaat.

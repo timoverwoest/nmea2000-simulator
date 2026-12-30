@@ -49,6 +49,11 @@ class Client:
     received: int = 0
     dropped: int = 0
     refused: int = 0
+    ignoring: bool = False
+
+    def __post_init__(self) -> None:
+        """Let the decoder know whose data it gets."""
+        self.decoder.name = self.id
 
     def summary(self) -> dict[str, Any]:
         """Return what the web interface shows about the client."""
@@ -247,6 +252,7 @@ class TcpGateway(_Gateway[ServerSettings]):
             connection.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1)
         self._clients[client.id] = client
         _LOGGER.info("Client connected: %s", client.id)
+        _LOGGER.debug("%s has address %s", client.id, client.peer)
         if self._on_connect is not None:
             self._on_connect()
         sender = asyncio.create_task(self._send(client, writer))
@@ -272,7 +278,10 @@ class TcpGateway(_Gateway[ServerSettings]):
         sender.add_done_callback(lambda _: reader.feed_eof())
         while data := await reader.read(_READ_SIZE):
             await asyncio.sleep(len(data) / _READ_BYTES_PER_SECOND)
-            if not self._listens:
+            if client.ignoring is self._listens:
+                client.ignoring = not self._listens
+                _LOGGER.debug("%s: ignore its data: %s", client.id, client.ignoring)
+            if client.ignoring:
                 continue
             for message in client.decoder.feed(data):
                 await self._wait_for_room()
@@ -329,6 +338,7 @@ class UdpGateway(_Gateway[UdpSettings], asyncio.DatagramProtocol):
     def _use(self, settings: UdpSettings) -> None:
         super()._use(settings)
         self._decoder = self._format.decoder(self._packet_type)
+        self._decoder.name = self.ORIGIN
 
     @override
     async def start(self) -> None:

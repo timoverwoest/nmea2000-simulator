@@ -47,6 +47,8 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   op de kabel (foutframes, een apparaat dat zich afsluit) simuleert de app niet.
 - **De app bewaakt zichzelf.** `watchdog.py` meet het eigen processorgebruik en zet het verkeer uit als
   dat te lang te hoog is. Home Assistant kent daar geen instelling voor.
+- **Het debuglogboek staat in het geheugen.** `debug.py` bewaart gebeurtenissen en busverkeer apart, elk met
+  een vaste grens. Zo verdringt het verkeer geen fouten en slijt de schijf niet.
 - **Na een haperende klok geen inhaalslag.** De planning gaat verder vanaf nu.
 - **Uitrusting als gegevens.** `profiles.py` beschrijft apparaten en hun PGN's; de rest van de
   code kent geen merken.

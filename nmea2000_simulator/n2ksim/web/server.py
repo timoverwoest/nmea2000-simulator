@@ -5,14 +5,19 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 import contextlib
+from datetime import datetime
+import json
+import logging
 import math
 from pathlib import Path
+import platform
 from typing import Any
 
 from aiohttp import WSCloseCode, web
 
 from .. import __version__
 from ..bus import Bus
+from ..debug import DebugLog, render
 from ..gateway.manager import GatewayManager
 from ..monitor import Monitor
 from ..protocol.codec import Codec
@@ -26,6 +31,8 @@ from ..simulation.simulator import Simulator
 from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario
 from ..store import Store
 from ..watchdog import MAX_CPU_PERCENT, Watchdog
+
+_LOGGER = logging.getLogger(__name__)
 
 # Home Assistant forwards every ingress request from this address.
 INGRESS_ADDRESS = "172.30.32.2"
@@ -69,6 +76,7 @@ class WebServer:
         gateway: GatewayManager,
         store: Store,
         watchdog: Watchdog,
+        debug: DebugLog,
         allowed: frozenset[str] = frozenset({INGRESS_ADDRESS}),
     ) -> None:
         """Initialize the routes."""
@@ -80,6 +88,7 @@ class WebServer:
         self._gateway = gateway
         self._store = store
         self._watchdog = watchdog
+        self._debug = debug
         self._allowed = allowed
         self._sockets: set[web.WebSocketResponse] = set()
         self._runner: web.AppRunner | None = None
@@ -105,6 +114,8 @@ class WebServer:
                 web.delete("/api/streams", self._clear_streams),
                 web.get("/api/streams/{id}", self._stream),
                 web.get("/api/history", self._history),
+                web.patch("/api/debug", self._change_debug),
+                web.get("/api/debug/log", self._download_log),
                 web.static("/static", STATIC),
             ]
         )
@@ -232,6 +243,7 @@ class WebServer:
             },
             "enabled": sum(entry.enabled for entry in self._simulator.catalog),
             "gateway": self._gateway.summary(),
+            "debug": self._debug.summary(),
             "devices": [
                 {
                     "model": device.model,
@@ -418,17 +430,53 @@ class WebServer:
             raise InputError("after must be a number")
         return web.json_response(self._monitor.history(int(after)))
 
+    # -- Debug log --------------------------------------------------------
+
+    async def _change_debug(self, request: web.Request) -> web.Response:
+        enabled = (await _body(request)).get("enabled")
+        if not isinstance(enabled, bool):
+            raise InputError("enabled must be true or false")
+        self._debug.switch(enabled=enabled)
+        self._store.schedule()
+        return web.json_response(self._debug.summary())
+
+    async def _download_log(self, _request: web.Request) -> web.Response:
+        """Return the debug log as a file, with the settings at the top."""
+        status = self.status()
+        # The names of computers at home do not belong in a file to share.
+        targets = status["gateway"]["udp"]["targets"]
+        status["gateway"]["udp"]["targets"] = len(targets)
+        header = "\n".join(
+            [
+                f"NMEA 2000 Simulator {__version__}, canboat {self._database.version}",
+                f"Python {platform.python_version()} on {platform.machine()}",
+                f"Status: {json.dumps(status)}",
+                f"Changed PGNs: {json.dumps(self._simulator.export_state()['entries'])}",
+            ]
+        )
+        # Thousands of lines: the bus must not wait for them.
+        text = await asyncio.to_thread(render, header, self._debug.lines())
+        name = f"n2ksim-debug-{datetime.now():%Y%m%d-%H%M%S}.txt"
+        return web.Response(
+            text=text,
+            headers={"Content-Disposition": f'attachment; filename="{name}"'},
+        )
+
 
 @web.middleware
 async def _errors(request: web.Request, handler: Handler) -> web.StreamResponse:
     """Turn invalid input into a readable answer."""
+    if request.method != "GET":
+        _LOGGER.debug("%s %s", request.method, request.path)
     try:
         return await handler(request)
     except web.HTTPException as err:
         if err.status < 400:
             raise
+        _LOGGER.debug("Refused with %d: %s", err.status, err.text)
         return web.json_response({"error": err.text}, status=err.status)
     except ValueError as err:
+        _LOGGER.debug("Refused: %s", err)
         return web.json_response({"error": str(err)}, status=400)
 
 
@@ -436,6 +484,8 @@ async def _body(request: web.Request) -> dict[str, Any]:
     body = await request.json()
     if not isinstance(body, dict):
         raise InputError("Send a JSON object")
+    shown = {key: value for key, value in body.items() if key != "targets"}
+    _LOGGER.debug("Changes: %s", shown)
     return body
 
 

@@ -56,7 +56,7 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 | Part | Status on 2026-12-30 |
 | --- | --- |
 | Version | 0.2.0 |
-| Tests | 235 passed on macOS and in the CI, including real TCP and UDP connections |
+| Tests | 240 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Load | measured on a Mac: about 4% of a processor core with three clients, 26% when two clients flood the app; **not measured yet** on a Home Assistant device |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; **not tested yet** on a Home Assistant device |

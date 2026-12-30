@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from .bus import Bus
+from .debug import DebugLog
 from .gateway.manager import GatewayManager
 from .monitor import Monitor
 from .protocol.codec import Codec
@@ -24,6 +25,7 @@ from .web.server import INGRESS_ADDRESS, WebServer
 _LOGGER = logging.getLogger(__name__)
 
 _ANNOUNCE_SECONDS = 1
+_REPORT_SECONDS = 10
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +62,8 @@ class Application:
         self._announcement: asyncio.TimerHandle | None = None
         self.monitor = Monitor(self.database, codec)
         self.bus.subscribe(self.monitor.handle)
+        self.debug = DebugLog()
+        self.bus.subscribe(self.debug.handle_bus)
         self.simulator = Simulator(self.database, codec, self.bus)
         self.gateway = GatewayManager(
             self.database,
@@ -80,6 +84,7 @@ class Application:
             gateway=self.gateway,
             store=self.store,
             watchdog=self.watchdog,
+            debug=self.debug,
             allowed=allowed,
         )
 
@@ -109,15 +114,51 @@ class Application:
         return {
             **self.simulator.export_state(),
             "gateway": self.gateway.export_state(),
+            "debug": self.debug.enabled,
         }
+
+    async def _report(self) -> None:
+        """Write the state of the app to the debug log, until cancelled."""
+        while True:
+            await asyncio.sleep(_REPORT_SECONDS)
+            if not self.debug.enabled:
+                continue
+            traffic = self.monitor.statistics()
+            _LOGGER.debug(
+                "Traffic: sent %.0f/s, received %.0f/s, load %.0f%%, delay %.0f ms, "
+                "processor %.0f%%, skipped %d, refused %d, now skipping: %s",
+                traffic["sent_rate"],
+                traffic["received_rate"],
+                traffic["bus_load"],
+                traffic["longest_delay_ms"],
+                self.watchdog.cpu,
+                self.bus.skipped,
+                self.bus.refused,
+                [entry.definition.key for entry in self.simulator.skipping()],
+            )
+            for client in self.gateway.clients:
+                _LOGGER.debug(
+                    "%s: sent %d, waiting %d, received %d, dropped %d, refused %d, "
+                    "errors %d",
+                    client.id,
+                    client.sent,
+                    client.queue.qsize(),
+                    client.received,
+                    client.dropped,
+                    client.refused,
+                    client.decoder.errors,
+                )
 
     async def run(self, on_ready: Callable[[], None] | None = None) -> None:
         """Run until cancelled."""
-        state = await self.store.load()
-        self.simulator.import_state(state)
-        self.gateway.import_state(state.get("gateway"))
         async with AsyncExitStack() as cleanup:
             # In reverse order, and each step also when another one fails.
+            self.debug.attach()
+            cleanup.callback(self.debug.detach)
+            state = await self.store.load()
+            self.debug.switch(enabled=state.get("debug") is True)
+            self.simulator.import_state(state)
+            self.gateway.import_state(state.get("gateway"))
             cleanup.push_async_callback(self.store.close)
             cleanup.callback(self._cancel_announcement)
             cleanup.push_async_callback(self.gateway.stop)
@@ -134,3 +175,4 @@ class Application:
             async with asyncio.TaskGroup() as tasks:
                 tasks.create_task(self.watchdog.run())
                 tasks.create_task(self.simulator.run())
+                tasks.create_task(self._report())

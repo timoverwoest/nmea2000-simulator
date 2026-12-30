@@ -46,8 +46,12 @@ def main() -> int:
     except (ConfigError, OSError) as err:
         sys.stderr.write(f"Invalid options: {err}\n")
         return 1
+    # The level belongs to this output only; the debug log can ask for more.
+    output = logging.StreamHandler()
+    output.setLevel(options.log_level.upper())
     logging.basicConfig(
         level=options.log_level.upper(),
+        handlers=[output],
         format="%(asctime)s %(levelname)s %(name)s: %(message)s",
     )
     local = frozenset({"127.0.0.1", "::1"})

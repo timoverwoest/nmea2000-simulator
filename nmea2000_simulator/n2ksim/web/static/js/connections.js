@@ -1,4 +1,5 @@
-import { h, table } from "./dom.js";
+import { attempt, request } from "./api.js";
+import { h, setText, table } from "./dom.js";
 import { createGateway } from "./gateway.js";
 import { number, t } from "./i18n.js";
 
@@ -15,7 +16,39 @@ const cells = (values) =>
     )
   );
 
+const createDebug = () => {
+  const enabled = h("input", {
+    type: "checkbox",
+    onchange: () =>
+      attempt(() => request("PATCH", "debug", { enabled: enabled.checked })),
+  });
+  const lines = h("p", { className: "hint" });
+  const element = h(
+    "section",
+    { className: "card" },
+    h("h2", {}, t("debug")),
+    h("p", { className: "hint" }, t("debug_hint")),
+    h(
+      "div",
+      { className: "row" },
+      h("label", { className: "check" }, enabled, t("debug_on")),
+      h(
+        "a",
+        { className: "button", href: "api/debug/log", download: "" },
+        t("download")
+      ),
+      lines
+    )
+  );
+  const update = (debug) => {
+    enabled.checked = debug.enabled;
+    setText(lines, t("debug_lines", { count: number(debug.lines) }));
+  };
+  return { element, update };
+};
+
 export const createConnections = (info) => {
+  const debug = createDebug();
   const gateway = createGateway();
   const clients = h("tbody");
   const devices = h("tbody");
@@ -50,6 +83,7 @@ export const createConnections = (info) => {
       h("h2", {}, t("devices")),
       table([t("name"), t("address"), t("state")], devices)
     ),
+    debug.element,
     h(
       "p",
       { className: "hint" },
@@ -63,6 +97,7 @@ export const createConnections = (info) => {
 
   const update = (status) => {
     gateway.update(status.gateway);
+    debug.update(status.debug);
     const connected = status.gateway.servers.flatMap((server) =>
       server.clients.map((client) => [server.number, client])
     );

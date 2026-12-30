@@ -171,6 +171,12 @@ const TEXTS = {
     on_board_hint:
       "Server 1 NMEA 0183 for apps, server 2 RAW for Signal K and Home Assistant, the rest off.",
     nmea0183: "NMEA 0183",
+    debug: "Debug log",
+    debug_hint:
+      "Records connections, settings, unknown data and all bus traffic, in memory only. Traffic goes back a few minutes at most, and less on a busy bus. The file contains no IP addresses.",
+    debug_on: "Record details",
+    debug_lines: "{count} lines recorded",
+    download: "Download log",
     devices: "Simulated devices",
     address: "Address",
     state: "State",
@@ -363,6 +369,12 @@ const TEXTS = {
     on_board_hint:
       "Server 1 NMEA 0183 voor apps, server 2 RAW voor Signal K en Home Assistant, de rest uit.",
     nmea0183: "NMEA 0183",
+    debug: "Foutopsporing",
+    debug_hint:
+      "Legt verbindingen, instellingen, onbekende gegevens en al het busverkeer vast, alleen in het geheugen. Het verkeer gaat hooguit enkele minuten terug, en korter op een drukke bus. In het bestand staan geen IP-adressen.",
+    debug_on: "Details vastleggen",
+    debug_lines: "{count} regels vastgelegd",
+    download: "Logboek downloaden",
     devices: "Gesimuleerde apparaten",
     address: "Adres",
     state: "Toestand",

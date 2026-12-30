@@ -12,7 +12,7 @@ from ..protocol.codec import Codec
 from ..protocol.database import PgnDatabase
 from .formats import ActisenseAscii, Ebyte, WireFormat, YachtDevicesRaw
 from .nmea0183 import Nmea0183
-from .server import TcpGateway, UdpGateway
+from .server import Client, TcpGateway, UdpGateway
 from .settings import ON_BOARD, GatewayError, Protocol, UdpSettings
 
 _LOGGER = logging.getLogger(__name__)
@@ -56,6 +56,11 @@ class GatewayManager:
         self.udp = UdpGateway(bus, udp_port, UdpSettings(), create, packet_type, host)
         # Two changes at the same time would open a port twice.
         self._lock = asyncio.Lock()
+
+    @property
+    def clients(self) -> list[Client]:
+        """Return the clients of all servers."""
+        return [client for server in self.servers for client in server.clients]
 
     async def start(self) -> None:
         """Open the ports of everything that is switched on."""

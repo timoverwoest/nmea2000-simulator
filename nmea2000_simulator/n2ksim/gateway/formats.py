@@ -9,6 +9,7 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from datetime import UTC, datetime
+import logging
 import re
 from typing import override
 
@@ -16,7 +17,10 @@ from ..bus import BusEvent
 from ..protocol.message import CanId, Frame, Message, is_addressed
 from ..protocol.transport import FRAME_SIZE, PacketTypeLookup, Reassembler
 
+_LOGGER = logging.getLogger(__name__)
+
 _MAX_BUFFER = 8192
+_SAMPLE_SIZE = 200
 _MAX_CAN_ID = 0x1FFFFFFF
 
 
@@ -28,15 +32,26 @@ class StreamDecoder(ABC):
         self._reassembler = Reassembler(packet_type)
         self._buffer = bytearray()
         self.errors = 0
+        # Who sends the data, for the debug log.
+        self.name = ""
+        self._sample = b""
 
     def feed(self, data: bytes) -> list[Message]:
         """Process received bytes."""
         self._buffer += data
         messages = self._take()
         if len(self._buffer) > _MAX_BUFFER:
+            self._reject(self._buffer)
             self._buffer.clear()
-            self.errors += 1
+        if self._sample:
+            # One line for all errors in the same data: nonsense can come in fast.
+            _LOGGER.debug("%s sent something unknown: %r", self.name, self._sample)
+            self._sample = b""
         return messages
+
+    def _reject(self, data: bytes | bytearray) -> None:
+        self.errors += 1
+        self._sample = self._sample or bytes(data[:_SAMPLE_SIZE])
 
     @abstractmethod
     def _take(self) -> list[Message]:
@@ -71,7 +86,7 @@ class TextDecoder(StreamDecoder):
             try:
                 message = self._parse(line)
             except ValueError:
-                self.errors += 1
+                self._reject(raw)
                 continue
             if message is not None:
                 messages.append(message)
@@ -109,8 +124,8 @@ class EbyteDecoder(StreamDecoder):
         messages = []
         while len(self._buffer) >= self._HEADER:
             if not self._is_header(0):
+                self._reject(self._buffer)
                 del self._buffer[0]
-                self.errors += 1
                 continue
             length = self._buffer[0] & 0x0F
             if len(self._buffer) < self._HEADER + length:

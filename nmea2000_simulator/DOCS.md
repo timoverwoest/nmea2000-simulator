@@ -107,13 +107,15 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
   Onderaan zend je je eigen bytes.
 - **Ontvangen:** wat de servers zenden, met alle velden ontleed. Als laatste waarde per PGN of als
   logboek.
-- **Verbindingen:** de gateway instellen, de verbonden servers en apps, en de gesimuleerde apparaten.
+- **Verbindingen:** de gateway instellen, de verbonden servers en apps, de gesimuleerde apparaten en de
+  foutopsporing.
 
 Instellingen blijven bewaard na een herstart. De positie van de boot begint dan opnieuw.
 
 ## Configuratie
 
-- **Logniveau:** hoeveel details het logboek toont.
+- **Logniveau:** hoeveel details het logboek van de app in Home Assistant toont. Het staat los van de
+  foutopsporing in de webinterface.
 - **Netwerk:** de poorten op Home Assistant. Is een poort bezet, kies dan een andere, en gebruik
   die ook in je server.
 
@@ -122,6 +124,27 @@ Instellingen blijven bewaard na een herstart. De positie van de boot begint dan 
 De gatewaypoorten hebben geen wachtwoord: dat kennen deze protocollen niet. Iedereen op je
 thuisnetwerk kan dus meelezen en berichten zenden. Stel de poorten nooit open naar internet. De
 webinterface is alleen via Home Assistant te openen.
+
+## Foutopsporing
+
+Onder **Verbindingen**, bij **Foutopsporing**:
+
+1. Zet **Details vastleggen** aan en herhaal wat er misgaat.
+2. Kies **Logboek downloaden**. Je krijgt een tekstbestand.
+3. Zet **Details vastleggen** weer uit. Wat is vastgelegd, blijft te downloaden tot de app stopt.
+
+| In het bestand | Wanneer |
+| --- | --- |
+| Versies, de status en gewijzigde PGN's | altijd, bovenaan |
+| Starten, verbindingen, waarschuwingen en fouten | altijd, de laatste 5000 regels |
+| Gewijzigde instellingen, gegevens die de app niet begrijpt, elke tien seconden een samenvatting | met details |
+| Elk bericht op de bus: afzender, PGN, adressen, prioriteit, vertraging en bytes | met details, de laatste 20.000 berichten |
+
+Dat zijn bij de voorbeeldboot ongeveer drie minuten verkeer, en op een volle bus ongeveer tien seconden.
+Het logboek staat alleen in het geheugen, dus een herstart wist het. De schakelaar onthoudt zijn stand.
+
+IP-adressen zijn vervangen door `<ip-1>`, `<ip-2>` enzovoort, en UDP-doelen door hun aantal. Een app op je
+telefoon kan wel zijn echte positie zenden; die staat dan in het bestand.
 
 ## Problemen
 
