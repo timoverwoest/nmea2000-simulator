@@ -136,6 +136,7 @@ class Monitor:
                 "interval_ms": _interval(stream.times),
                 "age": round(now - stream.times[-1], 1),
                 "data": stream.message.data.hex(" "),
+                "values": self._values(stream.definition, stream.message),
             }
             for stream in self._streams.values()
         ]
@@ -181,6 +182,7 @@ class Monitor:
                     "origin": event.origin,
                     "received": event.received,
                     "data": message.data.hex(" "),
+                    "values": self._values(definition, message),
                 }
             )
         return found[::-1]
@@ -194,6 +196,23 @@ class Monitor:
     def _fields(self, definition: PgnDef, message: Message) -> list[Row]:
         values = self._codec.decode(definition, message.data)
         return describe(self._database, definition, values)
+
+    def _values(self, definition: PgnDef, message: Message) -> list[list[Any]]:
+        """Return name, value, unit and text of every field with a value.
+
+        This is short on purpose: a busy log has a thousand messages per second.
+        """
+        return [
+            [_name(row), row["value"], row["unit"], row["text"]]
+            for row in self._fields(definition, message)
+            if row["value"] is not None
+        ]
+
+
+def _name(row: Row) -> str:
+    """Return the name of a field, with a number when it repeats."""
+    _, *numbers = row["path"].split(".")
+    return f"{row['name']} {int(numbers[0]) + 1}" if numbers else row["name"]
 
 
 def _interval(times: deque[float]) -> int | None:

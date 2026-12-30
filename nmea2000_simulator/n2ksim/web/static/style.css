@@ -335,6 +335,10 @@ td.number {
   white-space: nowrap;
 }
 
+td.values {
+  min-inline-size: 32ch;
+}
+
 td.bytes,
 .bytes {
   font-family: ui-monospace, monospace;

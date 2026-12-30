@@ -1,22 +1,10 @@
 import { attempt, request } from "./api.js";
 import { field, h, select, setText, showDialog, table, toast } from "./dom.js";
-import { number, t } from "./i18n.js";
+import { t } from "./i18n.js";
+import { showValue } from "./values.js";
 
 const announceSent = ({ messages }) =>
   toast(messages === 1 ? t("sent_one") : t("sent_many", { count: messages }));
-
-const showValue = (row) => {
-  if (row.value === null) return t("not_available");
-  const value =
-    typeof row.value === "number" && !Number.isInteger(row.value)
-      ? String(Number(row.value.toPrecision(9)))
-      : String(row.value);
-  let text = row.text ? ` (${row.text})` : "";
-  if (row.unit === "rad") {
-    text = ` (${number(row.value * (180 / Math.PI), 1)}°)`;
-  }
-  return `${value}${row.unit ? ` ${row.unit}` : ""}${text}`;
-};
 
 const TEXT_TYPES = new Set([
   "STRING_FIX",
@@ -420,5 +408,3 @@ export const createSend = (info) => {
   );
   return { element, show: load };
 };
-
-export { showValue };

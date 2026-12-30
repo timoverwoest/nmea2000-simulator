@@ -45,4 +45,7 @@ van PGN-velden staan in de eenheid van canboat, meestal SI.
 PGN's dat nu waarden mist (`skipping`) en hooguit vijf namen (`examples`). `traffic` bevat ook de langste
 vertraging in milliseconden (`longest_delay_ms`).
 
+`values` in de streams en de geschiedenis bevat per veld met een waarde: naam, waarde, eenheid en
+betekenis. De webinterface rekent de eenheden om, bijvoorbeeld van radialen naar graden.
+
 Een wijziging geldt helemaal of niet: is één waarde ongeldig, dan verandert er niets.

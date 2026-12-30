@@ -106,7 +106,7 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
   het interval in. Klik op de naam om velden vast te zetten, of om het hele bereik te doorlopen.
   Onderaan zend je je eigen bytes.
 - **Ontvangen:** wat de servers zenden, met alle velden ontleed. Als laatste waarde per PGN of als
-  logboek.
+  logboek. Bij **Gegevens** kies je tussen hexadecimaal en leesbare waarden, zoals graden, knopen en °C.
 - **Verbindingen:** de gateway instellen, de verbonden servers en apps, de gesimuleerde apparaten en de
   foutopsporing.
 

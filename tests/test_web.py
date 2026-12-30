@@ -100,6 +100,19 @@ async def test_raw_message_shows_up_in_the_history(client):
     assert details["fields"]
 
 
+async def test_lists_hold_readable_values(client, application):
+    entry = application.simulator.catalog.get("127245:rudder")
+    application.simulator.update_entry(entry, {"overrides": {"position": 0.1}})
+    application.simulator.send_once(entry)
+    await asyncio.sleep(0.3)
+    for path in ("/api/streams", "/api/history"):
+        items = await (await client.get(path)).json()
+        rudder = [item for item in items if item["pgn"] == 127245][-1]
+        assert ["Position", 0.1, "rad", None] in rudder["values"]
+    item = next(item for item in items if item["pgn"] == 60928)
+    assert ["Manufacturer Code", 999, None, "Signal K"] in item["values"]
+
+
 async def test_history_is_complete_and_survives_a_restart(client, application):
     application.simulator.control({"sending": False, "receiving": False})
     application.monitor.clear()

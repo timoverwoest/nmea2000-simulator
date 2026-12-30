@@ -1,7 +1,7 @@
 import { attempt, request } from "./api.js";
 import { field, h, select, setText, showDialog, table } from "./dom.js";
 import { getLanguage, number, t } from "./i18n.js";
-import { showValue } from "./send.js";
+import { showValue, summarize } from "./values.js";
 
 const MAX_LOG_ROWS = 300;
 // As many messages as the server remembers.
@@ -51,6 +51,7 @@ export const createReceive = () => {
   const filter = { direction: "received", search: "" };
   const rows = new Map();
   let mode = "latest";
+  let readable = false;
   let frozen = false;
   // What the server sent, so that a filter also works on a frozen view.
   let streams = [];
@@ -70,7 +71,7 @@ export const createReceive = () => {
       t("count"),
       t("measured"),
       t("age"),
-      t("data"),
+      t("show_data"),
     ],
     latest
   );
@@ -82,13 +83,19 @@ export const createReceive = () => {
       t("source"),
       t("destination"),
       t("direction"),
-      t("data"),
+      t("show_data"),
     ],
     log
   );
 
   const direction = (item) =>
     item.received ? t("from_servers") : t("from_simulator");
+
+  const showData = (cell, item) => {
+    cell.className = readable ? "values" : "bytes";
+    setText(cell, readable ? summarize(item.values) : item.data);
+    return cell;
+  };
 
   const matches = (item) =>
     (filter.direction === "all" ||
@@ -102,7 +109,7 @@ export const createReceive = () => {
       count: h("td", { className: "number" }),
       interval: h("td", { className: "number" }),
       age: h("td", { className: "number" }),
-      data: h("td", { className: "bytes" }),
+      data: h("td"),
     };
     const element = h(
       "tr",
@@ -159,7 +166,7 @@ export const createReceive = () => {
         item.interval_ms === null ? "–" : `${number(item.interval_ms)} ms`
       );
       setText(row.cells.age, `${number(item.age, 1)} s`);
-      setText(row.cells.data, item.data);
+      showData(row.cells.data, item);
     });
     empty.hidden = shown.length > 0;
   };
@@ -183,7 +190,7 @@ export const createReceive = () => {
       h("td", { className: "number" }, String(item.source)),
       h("td", { className: "number" }, String(item.destination)),
       h("td", {}, direction(item)),
-      h("td", { className: "bytes" }, item.data)
+      showData(h("td"), item)
     );
 
   const addToLog = (items) => {
@@ -279,6 +286,20 @@ export const createReceive = () => {
               mode = value;
               render();
               refresh();
+            }
+          )
+        ),
+        field(
+          t("show_data"),
+          select(
+            [
+              ["hexadecimal", t("hexadecimal")],
+              ["values", t("values")],
+            ],
+            "hexadecimal",
+            (value) => {
+              readable = value === "values";
+              render();
             }
           )
         ),

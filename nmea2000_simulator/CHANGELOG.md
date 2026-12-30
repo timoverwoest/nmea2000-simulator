@@ -18,6 +18,8 @@
   veel van de processor, dan stopt ze zelf met zenden en ontvangen.
 - **Foutopsporing.** Onder Verbindingen leg je details en al het busverkeer vast en download je het logboek,
   zonder IP-adressen.
+- **Leesbare waarden.** Bij Ontvangen wissel je tussen hexadecimale gegevens en waarden in graden, knopen
+  en °C.
 - **Tijden kloppen.** Een bericht krijgt de tijd waarop het over de bus gaat, ook als het moest wachten.
 - **Ontvangen is completer.** Het logboek slaat bij druk verkeer minder berichten over, en zoeken werkt ook
   als de lijst stilstaat.
