@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable
 from dataclasses import dataclass
 import logging
@@ -16,9 +17,12 @@ from .protocol.database import PgnDatabase
 from .protocol.transport import Fragmenter
 from .simulation.simulator import Simulator
 from .store import Store
+from .watchdog import Watchdog
 from .web.server import INGRESS_ADDRESS, WebServer
 
 _LOGGER = logging.getLogger(__name__)
+
+_ANNOUNCE_SECONDS = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,6 +53,10 @@ class Application:
         self.database = PgnDatabase.load()
         codec = Codec(self.database)
         self.bus = Bus(Fragmenter(self.database.packet_type))
+        # A new installation is silent, until the user switches the traffic on.
+        self.bus.sending = self.bus.receiving = False
+        self.watchdog = Watchdog(self._stop_traffic)
+        self._announcement: asyncio.TimerHandle | None = None
         self.monitor = Monitor(self.database, codec)
         self.bus.subscribe(self.monitor.handle)
         self.simulator = Simulator(self.database, codec, self.bus)
@@ -70,13 +78,27 @@ class Application:
             monitor=self.monitor,
             gateway=self.gateway,
             store=self.store,
+            watchdog=self.watchdog,
             allowed=allowed,
         )
 
     def _announce(self) -> None:
-        """Tell a new client which devices are on the network."""
-        if self.simulator.running:
-            self.simulator.network.announce()
+        """Tell new clients soon which devices are on the network.
+
+        A client which keeps connecting must not cause a flood of messages.
+        """
+        if self._announcement is None:
+            self._announcement = asyncio.get_running_loop().call_later(
+                _ANNOUNCE_SECONDS, self._announce_now
+            )
+
+    def _announce_now(self) -> None:
+        self._announcement = None
+        self.simulator.network.announce()
+
+    def _stop_traffic(self) -> None:
+        self.simulator.control({"sending": False, "receiving": False})
+        self.store.schedule()
 
     def _export_state(self) -> dict[str, Any]:
         return {
@@ -99,8 +121,12 @@ class Application:
             )
             if on_ready is not None:
                 on_ready()
-            await self.simulator.run()
+            async with asyncio.TaskGroup() as tasks:
+                tasks.create_task(self.watchdog.run())
+                tasks.create_task(self.simulator.run())
         finally:
+            if self._announcement is not None:
+                self._announcement.cancel()
             await self.web.stop()
             await self.gateway.stop()
             await self.store.close()

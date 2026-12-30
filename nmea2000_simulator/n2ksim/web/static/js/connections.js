@@ -28,6 +28,7 @@ export const createConnections = (info) => {
       t("sent"),
       t("received"),
       t("dropped"),
+      t("refused_short"),
       t("errors"),
     ],
     clients
@@ -76,6 +77,7 @@ export const createConnections = (info) => {
           client.sent,
           client.received,
           client.dropped,
+          client.refused,
           client.errors,
         ])
       )

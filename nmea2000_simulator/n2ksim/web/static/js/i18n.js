@@ -7,9 +7,19 @@ const TEXTS = {
     connections: "Connections",
     offline: "No connection with the simulator",
     status_on: "{pgns} PGNs on, {clients} connected",
-    status_paused: "Paused, {clients} connected",
-    pause: "Pause",
-    resume: "Resume",
+    sending: "Sending",
+    receiving: "Receiving",
+    switch_on: "on",
+    switch_off: "off",
+    tripped:
+      "Stopped: the app used too much of the processor. Switch off PGNs before you start again.",
+    protection: "Protection",
+    protection_hint:
+      "Above the limit, the simulator skips messages. When the app uses more than {cpu} % of a processor core on average over ten seconds, sending and receiving switch off.",
+    max_load: "Most bus load for each direction",
+    cpu: "Processor core",
+    skipped: "Skipped when sending",
+    refused: "Refused when receiving",
     close: "Close",
     boat: "Boat",
     controls: "Controls",
@@ -121,6 +131,7 @@ const TEXTS = {
     sent: "Sent",
     received: "Received",
     dropped: "Missed",
+    refused_short: "Refused",
     errors: "Errors",
     no_clients: "No server or app is connected.",
     ports_hint:
@@ -179,9 +190,19 @@ const TEXTS = {
     connections: "Verbindingen",
     offline: "Geen verbinding met de simulator",
     status_on: "{pgns} PGN's aan, {clients} verbonden",
-    status_paused: "Gepauzeerd, {clients} verbonden",
-    pause: "Pauzeren",
-    resume: "Hervatten",
+    sending: "Zenden",
+    receiving: "Ontvangen",
+    switch_on: "aan",
+    switch_off: "uit",
+    tripped:
+      "Gestopt: de app gebruikte te veel van de processor. Zet PGN's uit voordat je weer begint.",
+    protection: "Bescherming",
+    protection_hint:
+      "Boven de grens slaat de simulator berichten over. Gebruikt de app gemiddeld over tien seconden meer dan {cpu} % van een processorkern, dan gaan zenden en ontvangen uit.",
+    max_load: "Hoogste busbelasting per richting",
+    cpu: "Processorkern",
+    skipped: "Overgeslagen bij zenden",
+    refused: "Geweigerd bij ontvangen",
     close: "Sluiten",
     boat: "Boot",
     controls: "Bediening",
@@ -293,6 +314,7 @@ const TEXTS = {
     sent: "Verzonden",
     received: "Ontvangen",
     dropped: "Gemist",
+    refused_short: "Geweigerd",
     errors: "Fouten",
     no_clients: "Er is geen server of app verbonden.",
     ports_hint:
@@ -380,4 +402,6 @@ export const number = (value, digits = 0) =>
   value.toLocaleString(language, {
     minimumFractionDigits: digits,
     maximumFractionDigits: digits,
+    // No minus sign for a value which is rounded to zero.
+    signDisplay: "negative",
   });

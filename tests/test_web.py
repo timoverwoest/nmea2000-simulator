@@ -120,6 +120,30 @@ async def test_live_status(client):
     json.dumps(status, allow_nan=False)
 
 
+async def test_overload_switches_the_traffic_off_until_the_user_acts(
+    client, application
+):
+    application.watchdog.tripped = True
+    application.watchdog._stop_traffic()
+    status = application.web.status()
+    assert status["protection"]["tripped"]
+    assert not status["controls"]["sending"]
+    assert not status["controls"]["receiving"]
+    response = await client.post("/api/raw", json={"pgn": 130000, "data": "01"})
+    assert response.status == 400
+    await client.patch("/api/controls", json={"sending": True})
+    status = application.web.status()
+    assert not status["protection"]["tripped"]
+    assert status["controls"]["sending"]
+    assert not status["controls"]["receiving"]
+
+
+async def test_a_new_installation_is_silent(tmp_path):
+    app = Application(tmp_path, ports=Ports(0, 0, 0, 0, 0), host="127.0.0.1")
+    assert not app.bus.sending
+    assert not app.bus.receiving
+
+
 async def test_only_home_assistant_gets_in(tmp_path):
     ports = Ports(0, 0, 0, 0, 0)
     app = Application(tmp_path, ports=ports, host="127.0.0.1")

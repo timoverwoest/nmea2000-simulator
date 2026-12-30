@@ -18,7 +18,7 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 | --- | --- | --- |
 | `protocol/` | CAN-id's, frames, canboat-database, velden coderen en ontleden | de rest |
 | `simulation/` | bootmodel, waarden, apparaten, planning | netwerk en web |
-| `bus.py` | berichten doorgeven aan alle deelnemers | wat erin staat |
+| `bus.py` | berichten doorgeven, zenden en ontvangen aan of uit, busbelasting begrenzen | wat erin staat |
 | `gateway/` | bytes op de lijn, clients, wachtrijen | het bootmodel |
 | `web/` | HTTP, WebSocket, toegang | de draadformaten |
 
@@ -35,6 +35,13 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   zin zoals RMC uit meer PGN's bestaat.
 - **Een trage client houdt niets op.** Elke client heeft een eigen wachtrij; is die vol, dan
   vervallen berichten en loopt de teller "Gemist" op.
+- **Begrenzen op één plek.** Elk bericht gaat door `bus.py`. Daar heeft elke richting een eigen budget
+  in bits per seconde, zodat een drukke server de boot niet het zwijgen oplegt. Vaste berichten laten
+  een vijfde van het budget vrij voor netwerkbeheer.
+- **Niet bouwen wat niet weg mag.** Boven de grens maakt de simulator een bericht niet eens aan; dat
+  spaart ook de processor.
+- **De app bewaakt zichzelf.** `watchdog.py` meet het eigen processorgebruik en zet het verkeer uit als
+  dat te lang te hoog is. Home Assistant kent daar geen instelling voor.
 - **Na een haperende klok geen inhaalslag.** De planning gaat verder vanaf nu.
 - **Uitrusting als gegevens.** `profiles.py` beschrijft apparaten en hun PGN's; de rest van de
   code kent geen merken.

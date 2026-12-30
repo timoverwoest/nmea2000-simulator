@@ -25,6 +25,7 @@ from ..simulation.profiles import PROFILES
 from ..simulation.simulator import Simulator
 from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario
 from ..store import Store
+from ..watchdog import MAX_CPU_PERCENT, Watchdog
 
 # Home Assistant forwards every ingress request from this address.
 INGRESS_ADDRESS = "172.30.32.2"
@@ -32,6 +33,9 @@ STATIC = Path(__file__).parent / "static"
 _LIVE_SECONDS = 0.5
 _MAX_BODY = 256 * 1024
 _MAX_OPTIONS = 300
+_MAX_SOCKETS = 20
+# Home Assistant ends the app when stopping takes longer than ten seconds.
+_CLOSE_SECONDS = 2
 _HEADERS = {
     "Content-Security-Policy": (
         "default-src 'self'; style-src 'self'; img-src 'self' data:; "
@@ -63,6 +67,7 @@ class WebServer:
         monitor: Monitor,
         gateway: GatewayManager,
         store: Store,
+        watchdog: Watchdog,
         allowed: frozenset[str] = frozenset({INGRESS_ADDRESS}),
     ) -> None:
         """Initialize the routes."""
@@ -73,6 +78,7 @@ class WebServer:
         self._monitor = monitor
         self._gateway = gateway
         self._store = store
+        self._watchdog = watchdog
         self._allowed = allowed
         self._sockets: set[web.WebSocketResponse] = set()
         self._runner: web.AppRunner | None = None
@@ -104,14 +110,17 @@ class WebServer:
 
     async def start(self, host: str, port: int) -> None:
         """Open the port."""
-        self._runner = web.AppRunner(self.app, access_log=None)
+        self._runner = web.AppRunner(
+            self.app, access_log=None, shutdown_timeout=_CLOSE_SECONDS
+        )
         await self._runner.setup()
         await web.TCPSite(self._runner, host, port).start()
 
     async def stop(self) -> None:
         """Close all connections and the port."""
-        for socket in list(self._sockets):
-            await socket.close(code=WSCloseCode.GOING_AWAY)
+        await asyncio.gather(
+            *(socket.close(code=WSCloseCode.GOING_AWAY) for socket in self._sockets)
+        )
         if self._runner is not None:
             await self._runner.cleanup()
 
@@ -147,12 +156,15 @@ class WebServer:
                 "categories": [item.value for item in Category],
                 "profiles": list(PROFILES),
                 "scenarios": [item.value for item in Scenario],
+                "max_cpu": MAX_CPU_PERCENT,
             }
         )
 
     async def _live(self, request: web.Request) -> web.WebSocketResponse:
         """Send the status twice per second until the client leaves."""
-        socket = web.WebSocketResponse(heartbeat=30)
+        if len(self._sockets) >= _MAX_SOCKETS:
+            raise web.HTTPServiceUnavailable(text="Too many open pages")
+        socket = web.WebSocketResponse(heartbeat=30, timeout=_CLOSE_SECONDS)
         await socket.prepare(request)
         self._sockets.add(socket)
         sender = asyncio.create_task(self._send_status(socket))
@@ -201,6 +213,12 @@ class WebServer:
                 "air_temperature": world.air_temperature - ZERO_CELSIUS,
             },
             "traffic": self._monitor.statistics(),
+            "protection": {
+                "cpu": self._watchdog.cpu,
+                "tripped": self._watchdog.tripped,
+                "skipped": self._bus.outgoing.exceeded,
+                "refused": self._bus.incoming.exceeded,
+            },
             "enabled": sum(entry.enabled for entry in self._simulator.catalog),
             "gateway": self._gateway.summary(),
             "devices": [
@@ -318,7 +336,10 @@ class WebServer:
     # -- Controls ---------------------------------------------------------
 
     async def _change_controls(self, request: web.Request) -> web.Response:
-        self._simulator.control(await _body(request))
+        changes = await _body(request)
+        self._simulator.control(changes)
+        if changes.get("sending") or changes.get("receiving"):
+            self._watchdog.tripped = False
         self._store.schedule()
         return web.json_response(self._simulator.controls())
 
@@ -353,7 +374,7 @@ class WebServer:
         limit = FRAME_SIZE if packet_type is PacketType.SINGLE else FAST_PACKET_MAX
         if not 0 < len(data) <= limit:
             raise InputError(f"PGN {pgn} needs 1 to {limit} bytes")
-        self._bus.publish(
+        self._simulator.send(
             Message(
                 pgn,
                 _integer(body, "source", 0, 253, 46),

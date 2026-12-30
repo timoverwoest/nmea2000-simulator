@@ -4,8 +4,8 @@ import math
 
 import pytest
 
-from n2ksim.bus import Bus
-from n2ksim.monitor import BUS_BITS_PER_SECOND, Monitor
+from n2ksim.bus import BUS_BITS_PER_SECOND, Bus
+from n2ksim.monitor import Monitor
 from n2ksim.protocol.message import Message
 from n2ksim.protocol.transport import (
     FAST_PACKET_MAX,
@@ -19,6 +19,7 @@ from n2ksim.simulation.providers import PROVIDERS
 from n2ksim.simulation.simulator import SettingsError, Simulator
 from n2ksim.simulation.synthesis import Mode, value_range
 from n2ksim.simulation.world import KNOT, Scenario, World
+from n2ksim.watchdog import Watchdog
 
 
 class Bench:
@@ -27,7 +28,7 @@ class Bench:
     def __init__(self, database, codec) -> None:
         self.now = 1000.0
         self.events = []
-        self.bus = Bus(Fragmenter(database.packet_type))
+        self.bus = Bus(Fragmenter(database.packet_type), lambda: self.now)
         self.bus.subscribe(self.events.append)
         self.simulator = Simulator(database, codec, self.bus, lambda: self.now)
 
@@ -46,6 +47,73 @@ class Bench:
 @pytest.fixture
 def bench(database, codec) -> Bench:
     return Bench(database, codec)
+
+
+def test_extreme_settings_stay_below_the_limit(bench):
+    bench.simulator.control({"max_load": 50})
+    bench.simulator.enable_many(None, enabled=True)
+    for entry in bench.simulator.catalog:
+        if entry.enabled:
+            bench.simulator.update_entry(entry, {"interval_ms": 50})
+    bench.simulator.start()
+    bench.run(2)
+    bench.events.clear()
+    bench.run(3)
+    load = sum(event.bits for event in bench.events) / 3 / BUS_BITS_PER_SECOND
+    assert 0.4 < load < 0.55
+    assert bench.bus.outgoing.exceeded > 1000
+    # The network management still gets through.
+    bench.events.clear()
+    bench.simulator.network.announce()
+    assert bench.count(60928) == 12
+
+
+def test_a_silent_simulator_still_listens(bench):
+    bench.simulator.start()
+    bench.simulator.control({"sending": False})
+    bench.events.clear()
+    data = bytes([0]) + b"\x01" + b"\xff" * 6
+    assert bench.bus.publish(Message(127502, 99, data), "server")
+    bench.run(2)
+    assert bench.simulator.world.switches[0]
+    assert [event.message.pgn for event in bench.events] == [127502]
+    with pytest.raises(SettingsError, match="off"):
+        bench.simulator.send_once(bench.entry("127250:vesselHeading"))
+
+
+def test_a_flood_of_requests_does_not_become_a_flood_of_answers(bench):
+    bench.simulator.enable_many(None, enabled=False)
+    request = (126996).to_bytes(3, "little")
+    for _ in range(500):
+        bench.bus.publish(Message(59904, 99, request), "server")
+    answers = bench.count(126996)
+    assert 12 <= answers < 200
+
+
+def test_a_message_which_does_not_fit_is_refused(bench):
+    assert not bench.bus.publish(Message(129029, 9, bytes(300)), "server")
+
+
+def test_an_infinite_value_is_refused(bench):
+    for entry in bench.simulator.catalog:
+        for item in entry.definition.fields:
+            if item.type == "DYNAMIC_FIELD_KEY":
+                with pytest.raises(SettingsError):
+                    bench.simulator.update_entry(
+                        entry, {"overrides": {item.id: math.inf}}
+                    )
+
+
+def test_watchdog_stops_only_after_a_long_overload():
+    stopped = []
+    watchdog = Watchdog(lambda: stopped.append(True))
+    for percent in [100] * 4 + [1] * 10:
+        watchdog.add(percent)
+    assert not stopped
+    for _ in range(10):
+        watchdog.add(90)
+    assert stopped
+    assert watchdog.tripped
 
 
 def test_the_catalog_holds_the_whole_database(database):
@@ -189,11 +257,11 @@ def test_pgns_are_sent_at_their_own_rate(bench):
 
 def test_pausing_stops_all_traffic(bench):
     bench.simulator.start()
-    bench.simulator.control({"running": False})
+    bench.simulator.control({"sending": False})
     bench.events.clear()
     bench.run(5)
     assert bench.events == []
-    bench.simulator.control({"running": True})
+    bench.simulator.control({"sending": True})
     bench.run(2)
     assert bench.count(60928) == 12
     assert bench.count(127250) > 5
@@ -273,12 +341,12 @@ def test_settings_survive_a_restart(bench, database, codec):
 def test_damaged_state_is_skipped(bench):
     bench.simulator.import_state(
         {
-            "controls": {"scenario": "flying", "depth": 12, "running": "yes"},
+            "controls": {"scenario": "flying", "depth": 12, "sending": "yes"},
             "entries": {"1:gone": {}, "127508:batteryStatus": {"interval_ms": 0}},
         }
     )
     assert bench.simulator.controls()["depth"] == 12
-    assert bench.simulator.controls()["running"] is True
+    assert bench.simulator.controls()["sending"] is True
     bench.simulator.import_state({"controls": 3, "entries": []})
 
 

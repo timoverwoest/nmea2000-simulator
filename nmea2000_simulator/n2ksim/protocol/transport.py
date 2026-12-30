@@ -107,12 +107,8 @@ class _Session:
     can_id: CanId
     length: int
     started: float
-    chunks: dict[int, bytes] = field(default_factory=dict)
-
-    def data(self) -> bytes | None:
-        """Return the payload when every frame is present."""
-        payload = b"".join(self.chunks[number] for number in sorted(self.chunks))
-        return payload[: self.length] if len(payload) >= self.length else None
+    count: int = 0
+    data: bytearray = field(default_factory=bytearray)
 
 
 class Reassembler:
@@ -154,16 +150,14 @@ class Reassembler:
         key = (can_id.pgn, can_id.source, can_id.destination, sequence)
         if number == 0:
             session = self._open(key, can_id, frame.data[1])
-            session.chunks[0] = frame.data[2:]
         else:
             found = self._sessions.get(key)
             # A missing frame makes the message unusable: drop it as a whole.
-            if found is None or len(found.chunks) != number:
+            if found is None or found.count != number:
                 self._sessions.pop(key, None)
                 return None
             session = found
-            session.chunks[number] = frame.data[1:]
-        return self._complete(key, session)
+        return self._extend(key, session, frame.data[1 if number else 2 :])
 
     def _open_iso(self, frame: Frame) -> bool:
         if len(frame.data) < FRAME_SIZE or frame.data[0] != _TP_BROADCAST_ANNOUNCE:
@@ -179,11 +173,10 @@ class Reassembler:
     def _add_iso_data(
         self, key: tuple[int, int, int, int], session: _Session, frame: Frame
     ) -> Message | None:
-        if not frame.data or frame.data[0] != len(session.chunks) + 1:
+        if not frame.data or frame.data[0] != session.count + 1:
             del self._sessions[key]
             return None
-        session.chunks[frame.data[0]] = frame.data[1:]
-        return self._complete(key, session)
+        return self._extend(key, session, frame.data[1:])
 
     def _open(
         self, key: tuple[int, int, int, int], can_id: CanId, length: int
@@ -201,14 +194,16 @@ class Reassembler:
         self._sessions[key] = session
         return session
 
-    def _complete(
-        self, key: tuple[int, int, int, int], session: _Session
+    def _extend(
+        self, key: tuple[int, int, int, int], session: _Session, chunk: bytes
     ) -> Message | None:
-        data = session.data()
-        if data is None:
+        """Add the next part; return the message when it is the last one."""
+        session.count += 1
+        session.data += chunk
+        if len(session.data) < session.length:
             return None
         del self._sessions[key]
-        return self._message(session.can_id, data)
+        return self._message(session.can_id, bytes(session.data[: session.length]))
 
     @staticmethod
     def _message(can_id: CanId, data: bytes) -> Message | None:

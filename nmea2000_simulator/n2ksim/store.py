@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+import contextlib
 import json
 import logging
 from pathlib import Path
@@ -22,6 +23,8 @@ class Store:
         self._path = path
         self._export = export
         self._task: asyncio.Task[None] | None = None
+        self._changed = False
+        self._closing = asyncio.Event()
 
     async def load(self) -> dict[str, Any]:
         """Return the saved state; an unreadable file counts as empty."""
@@ -36,21 +39,26 @@ class Store:
 
     def schedule(self) -> None:
         """Save soon; more changes before that are saved together."""
+        self._changed = True
         if self._task is None or self._task.done():
             self._task = asyncio.create_task(self._save_later())
 
     async def close(self) -> None:
         """Save now, when a save is still pending."""
-        if self._task is not None and not self._task.done():
-            self._task.cancel()
-            await asyncio.gather(self._task, return_exceptions=True)
-            await self._save()
+        self._closing.set()
+        if self._task is not None:
+            await self._task
 
     async def _save_later(self) -> None:
-        await asyncio.sleep(_DELAY_SECONDS)
-        await self._save()
+        # A change can also come in during the writing.
+        while self._changed:
+            with contextlib.suppress(TimeoutError):
+                async with asyncio.timeout(_DELAY_SECONDS):
+                    await self._closing.wait()
+            await self._save()
 
     async def _save(self) -> None:
+        self._changed = False
         text = json.dumps(self._export(), indent=2)
         try:
             await asyncio.to_thread(self._write, text)

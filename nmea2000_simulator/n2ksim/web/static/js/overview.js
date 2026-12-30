@@ -54,6 +54,13 @@ const TRAFFIC = [
   ["total", (s) => `${number(s.sent)} / ${number(s.received)}`],
 ];
 
+const PROTECTION = [
+  ["cpu", (p) => percent(p.cpu)],
+  ["skipped", (p) => number(p.skipped)],
+  ["refused", (p) => number(p.refused)],
+];
+
+const MAX_LOAD = ["max_load", 10, 100, 5, percent];
 const SLIDERS = [
   ["target_heading", 0, 359, 1, degrees],
   ["wind_speed", 0, 50, 1, (value) => `${number(value)} kn`],
@@ -142,6 +149,8 @@ export const createOverview = (info) => {
   const scenario = createChoice("scenario", info.scenarios);
   const boat = tiles(BOAT);
   const traffic = tiles(TRAFFIC);
+  const protection = tiles(PROTECTION);
+  const maxLoad = createSlider(MAX_LOAD);
   const sliders = SLIDERS.map(createSlider);
   const switches = Array.from({ length: 28 }, (_, index) =>
     h("input", {
@@ -174,6 +183,14 @@ export const createOverview = (info) => {
         { className: "card" },
         h("h2", {}, t("traffic")),
         traffic.list,
+        h("h2", {}, t("protection")),
+        h(
+          "p",
+          { className: "hint" },
+          t("protection_hint", { cpu: info.max_cpu })
+        ),
+        maxLoad.element,
+        protection.list,
         h("h2", {}, t("switches")),
         h("p", { className: "hint" }, t("switches_hint")),
         h(
@@ -189,7 +206,10 @@ export const createOverview = (info) => {
   const update = (status) => {
     boat.update(status.boat);
     traffic.update(status.traffic);
-    for (const slider of sliders) slider.update(status.controls[slider.key]);
+    protection.update(status.protection);
+    for (const slider of [maxLoad, ...sliders]) {
+      slider.update(status.controls[slider.key]);
+    }
     profile.update(status.controls.profile);
     scenario.update(status.controls.scenario);
     switches.forEach((input, index) => {

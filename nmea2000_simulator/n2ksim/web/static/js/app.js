@@ -14,7 +14,10 @@ const VIEWS = [
 ];
 
 const statusLine = document.getElementById("status");
-const runningButton = document.getElementById("running");
+const switches = ["sending", "receiving"].map((name) => [
+  name,
+  document.getElementById(name),
+]);
 const languageSelect = document.getElementById("language");
 const tabList = document.getElementById("tabs");
 const main = document.getElementById("views");
@@ -27,24 +30,27 @@ let status = null;
 
 const showStatus = () => {
   statusLine.classList.toggle("offline", !status);
-  runningButton.hidden = !status;
+  for (const [, button] of switches) button.hidden = !status;
   if (!status) {
     setText(statusLine, t("offline"));
     return;
   }
-  const { running } = status.controls;
   const clients = status.gateway.servers.reduce(
     (count, server) => count + server.clients.length,
     0
   );
+  const { tripped } = status.protection;
+  statusLine.classList.toggle("offline", tripped);
   setText(
     statusLine,
-    t(running ? "status_on" : "status_paused", {
-      pgns: status.enabled,
-      clients,
-    })
+    t(tripped ? "tripped" : "status_on", { pgns: status.enabled, clients })
   );
-  setText(runningButton, t(running ? "pause" : "resume"));
+  for (const [name, button] of switches) {
+    const on = status.controls[name];
+    button.setAttribute("aria-checked", String(on));
+    button.setAttribute("aria-label", t(name));
+    setText(button, `${t(name)}: ${t(on ? "switch_on" : "switch_off")}`);
+  }
   views.get(current)?.update?.(status);
 };
 
@@ -109,11 +115,13 @@ languageSelect.addEventListener("change", () => {
   setLanguage(languageSelect.value);
   if (info) build();
 });
-runningButton.addEventListener("click", () =>
-  attempt(() =>
-    request("PATCH", "controls", { running: !status.controls.running })
-  )
-);
+for (const [name, button] of switches) {
+  button.addEventListener("click", () =>
+    attempt(() =>
+      request("PATCH", "controls", { [name]: !status.controls[name] })
+    )
+  );
+}
 
 const start = async () => {
   info = await request("GET", "info").catch(() => null);

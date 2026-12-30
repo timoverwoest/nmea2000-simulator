@@ -13,6 +13,8 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
 - **Real network behavior**: the devices claim an address and answer requests.
 - **A Wi-Fi gateway as on board**: three servers like those of a Yacht Devices YDWG-02, with NMEA 0183
   for apps on a phone or tablet and RAW for Signal K and Home Assistant.
+- **Sending and receiving** each have their own switch. After the installation, both are off.
+- **Protection** against overload of the network and of your Home Assistant.
 - **Web interface** in Home Assistant, in English and Dutch, with all settings.
 
 ![Diagram: a simulated boat, a gateway with three servers, and the connected apps and servers](docs/images/setup-en.svg)
@@ -25,6 +27,7 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
 2. Open the menu, select **Repositories**, and add the address of this repository followed by
    `#stable`.
 3. Install **NMEA 2000 Simulator** and start it.
+4. Open the web interface and switch on **Sending** and **Receiving**.
 
 Home Assistant builds the image on your device. The first installation takes a few minutes.
 
@@ -46,8 +49,9 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 | Part | Status on 2026-12-30 |
 | --- | --- |
 | Version | 0.2.0 |
-| Tests | 209 passed on macOS and in the CI, including real TCP and UDP connections |
+| Tests | 223 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
+| Load | measured on a Mac: 3 to 5% of a processor core with three clients, 23% when two clients flood the app; **not measured yet** on a Home Assistant device |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; **not tested yet** on a Home Assistant device |
 | Real Signal K and Home Assistant | **not tested yet** |
 | PGNs of the example boat | from the documentation of the manufacturers; some intervals are an **assumption** |

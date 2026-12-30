@@ -37,6 +37,9 @@ _AVOIDED = (
 )
 
 
+type _Choices = tuple[list[int], int]
+
+
 class Mode(StrEnum):
     """How the values of a PGN are chosen."""
 
@@ -57,6 +60,7 @@ class Synthesizer:
         """Initialize with the database and the boat."""
         self._database = database
         self._world = world
+        self._choices: dict[tuple[str | None, int | None], _Choices] = {}
 
     def create(
         self, definition: PgnDef, mode: Mode = Mode.REALISTIC, repeat: int = 2
@@ -105,8 +109,7 @@ class Synthesizer:
         phase = seed % 997
         match item.type:
             case "LOOKUP" | "INDIRECT_LOOKUP":
-                table = self._database.lookups.get(item.lookup or "", {})
-                return self._pick(table, item, phase, mode)
+                return self._pick(item, phase, mode)
             case "DYNAMIC_FIELD_KEY":
                 types = self._database.dynamic_types[item.lookup or ""]
                 step = self._sweep_step() if mode is Mode.SWEEP else 0
@@ -142,21 +145,26 @@ class Synthesizer:
     def _sweep_step(self) -> int:
         return int(self._world.time // _LOOKUP_SECONDS)
 
-    def _pick(
-        self, table: Mapping[int, str], item: FieldDef, phase: int, mode: Mode
-    ) -> int:
-        limit = 1 << (item.bits or 1)
-        numbers = [number for number in sorted(table) if number < limit]
-        if not numbers:
-            return 0
+    def _pick(self, item: FieldDef, phase: int, mode: Mode) -> int:
+        key = (item.lookup, item.bits)
+        if key not in self._choices:
+            self._choices[key] = self._find_choices(item)
+        numbers, sensible = self._choices[key]
         if mode is Mode.SWEEP:
             return numbers[(phase + self._sweep_step()) % len(numbers)]
-        sensible = [
+        return sensible
+
+    def _find_choices(self, item: FieldDef) -> _Choices:
+        """Return all values of a lookup, and the first one of a healthy boat."""
+        table = self._database.lookups.get(item.lookup or "", {})
+        limit = 1 << (item.bits or 1)
+        numbers = [number for number in sorted(table) if number < limit] or [0]
+        sensible = (
             number
             for number in numbers
-            if not any(word in table[number].lower() for word in _AVOIDED)
-        ]
-        return (sensible or numbers)[0]
+            if not any(word in table.get(number, "").lower() for word in _AVOIDED)
+        )
+        return numbers, next(sensible, numbers[0])
 
     def _number(self, item: FieldDef, phase: int, mode: Mode) -> float | int:
         low, high = value_range(item)

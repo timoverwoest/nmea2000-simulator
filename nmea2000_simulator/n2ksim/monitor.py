@@ -8,20 +8,15 @@ from dataclasses import dataclass, field
 import time
 from typing import Any
 
-from .bus import BusEvent
+from .bus import BUS_BITS_PER_SECOND, BusEvent
 from .protocol.codec import Codec
 from .protocol.database import PgnDatabase, PgnDef
 from .protocol.describe import Row, describe
 from .protocol.message import Message
 
-BUS_BITS_PER_SECOND = 250_000
 _HISTORY = 1000
 _MAX_STREAMS = 2000
 _WINDOW_SECONDS = 5
-# An extended CAN frame has 67 bits besides its data; about one in ten bits is
-# added by bit stuffing. The load shown is therefore an estimate.
-_FRAME_OVERHEAD_BITS = 67
-_STUFFING = 1.1
 
 type StreamKey = tuple[bool, str, int]
 
@@ -103,10 +98,7 @@ class Monitor:
             self._seconds.append(_Second(moment))
         second = self._seconds[-1]
         second.messages[event.received] += 1
-        second.bits += sum(
-            (_FRAME_OVERHEAD_BITS + 8 * len(frame.data)) * _STUFFING
-            for frame in event.frames
-        )
+        second.bits += event.bits
 
     def statistics(self) -> dict[str, Any]:
         """Return the traffic, averaged over the last full seconds."""

@@ -23,7 +23,8 @@ gateway
 
 1. Kies in het **Overzicht** de uitrusting *Voorbeeldboot*.
 2. Kies bij **Verbindingen** de knop **Zoals aan boord**. Na de installatie staat het al zo.
-3. Verbind je servers en apps, zoals hieronder.
+3. Zet rechtsboven **Zenden** en **Ontvangen** aan.
+4. Verbind je servers en apps, zoals hieronder.
 
 Wat een server via RAW zendt, komt op het gesimuleerde netwerk en bij de andere servers. De zender
 krijgt het terug met een `T`, net als bij de echte gateway.
@@ -44,6 +45,26 @@ Signal K.
 **De echte YDWG-02:** laat server 1 op NMEA 0183 staan, dan blijven je apps werken. Zet server 2 aan
 met TCP, RAW, poort 1457 en richting **Both**. Daarna verschilt tussen thuis en aan boord alleen het
 adres.
+
+## Zenden en ontvangen
+
+Rechtsboven staan twee knoppen, die je apart bedient:
+
+- **Zenden:** uit betekent dat er niets naar je servers en apps gaat, ook geen antwoorden en geen
+  berichten van een andere server. De boot staat dan stil.
+- **Ontvangen:** uit betekent dat de simulator alles negeert wat je servers en apps zenden.
+
+Na de installatie staan beide uit. Daarna onthoudt de app de stand, ook na een herstart. Verbindingen
+blijven open als je een knop omzet.
+
+## Bescherming tegen overbelasting
+
+- **Busbelasting:** elke richting heeft een grens, standaard 80% van een echte bus. Daarboven slaat de
+  simulator berichten over. Bij **Overzicht** stel je de grens in, van 10 tot 100%.
+- **Processor:** gebruikt de app gemiddeld over tien seconden meer dan de helft van een processorkern,
+  dan gaan zenden en ontvangen uit. Ze blijven uit tot je ze zelf weer aanzet.
+- **Te veel gegevens van een server:** de app leest hooguit 256 kB per seconde per verbinding.
+- **Aantallen:** hooguit tien verbindingen per server, tien UDP-doelen en twintig open webpagina's.
 
 ## De gateway instellen
 
@@ -99,6 +120,8 @@ webinterface is alleen via Home Assistant te openen.
 | Verschijnsel | Oorzaak |
 | --- | --- |
 | Server verbindt niet | De app is gestopt, of adres of poort klopt niet. Zie het logboek van de app. |
-| Verbonden, maar geen gegevens | De simulatie is gepauzeerd, of het formaat of de richting van de server past niet. |
+| Verbonden, maar geen gegevens | **Zenden** staat uit, of het formaat of de richting van de server past niet. |
 | Teller "Gemist" loopt op | De server of de wifi is te traag. Zet PGN's uit of verhoog de intervallen. |
+| Teller "Geweigerd" loopt op | De server zendt meer dan de ingestelde busbelasting, of een bericht dat te lang is. |
+| Zenden en ontvangen zijn vanzelf uitgegaan | De app gebruikte te veel van de processor. Zet PGN's uit en zet de knoppen weer aan. |
 | Teller "Fouten" loopt op | De server zendt een ander formaat dan bij de poort hoort. |

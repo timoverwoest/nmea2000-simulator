@@ -255,7 +255,8 @@ td input[type="number"] {
 }
 
 .button.primary,
-.button[aria-pressed="true"] {
+.button[aria-pressed="true"],
+.button[aria-checked="true"] {
   border-color: var(--primary-color);
   background: var(--primary-color);
   color: var(--text-primary-color);

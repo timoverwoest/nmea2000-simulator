@@ -75,7 +75,7 @@ class Codec:
         writer = BitWriter()
         try:
             self._encode_layout(definition.layout, values, writer, _Context(definition))
-        except (TypeError, AttributeError) as err:
+        except (TypeError, AttributeError, OverflowError) as err:
             raise CodecError(f"A value has the wrong type: {err}") from err
         data = writer.to_bytes()
         if definition.packet_type is PacketType.SINGLE:

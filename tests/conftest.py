@@ -30,6 +30,7 @@ async def application(tmp_path: Path) -> AsyncIterator[Application]:
         host="127.0.0.1",
         allowed=frozenset({"127.0.0.1"}),
     )
+    app.bus.sending = app.bus.receiving = True
     ready = asyncio.Event()
     task = asyncio.create_task(app.run(ready.set))
     waiting = asyncio.create_task(ready.wait())

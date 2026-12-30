@@ -55,6 +55,8 @@ jobs:
       - name: Start it and look at every port
         run: |
           mkdir data && echo '{"log_level": "info"}' > data/options.json
+          # A new installation is silent.
+          echo '{"controls": {"sending": true}}' > data/state.json
           docker run --detach --name n2ksim --volume "$PWD/data:/data" \
             --publish 8099:8099 --publish 1456:1456 --publish 1457:1457 \
             n2ksim

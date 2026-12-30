@@ -8,7 +8,13 @@
 - **NMEA 0183 voor apps op telefoon of tablet.** Server 1 zendt de gangbare zinnen.
 - **Zoals aan boord.** Eén knop zet server 1 op NMEA 0183 en server 2 op RAW, voor Signal K en Home
   Assistant (type `text`).
-- **Let op bij het bijwerken:** de poorten 60002 en 8881 en de optie UDP-doelen zijn vervallen. Kies het
+- **Zenden en ontvangen apart aan of uit.** Twee knoppen vervangen Pauzeren. Na een nieuwe installatie
+  staan ze uit.
+- **Bescherming tegen overbelasting.** Een instelbare grens voor de busbelasting, een rem op servers die
+  te veel zenden, en een bewaking die het verkeer stopt als de app te veel van de processor gebruikt.
+- **Stabieler.** Een te lang bericht verbreekt de verbinding niet meer, een wijziging tijdens het opslaan
+  gaat niet meer verloren, en stoppen duurt korter.
+- **Let op bij het bijwerken:** zenden en ontvangen staan na het bijwerken uit. De poorten 60002 en 8881 en de optie UDP-doelen zijn vervallen. Kies het
   formaat bij een server, en vul UDP-doelen in de webinterface in.
 - **Illustraties** in de README's en de documentatie.
 

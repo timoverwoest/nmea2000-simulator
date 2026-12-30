@@ -17,7 +17,7 @@ from ..protocol.database import PgnDatabase
 from ..protocol.message import BROADCAST, Message
 from .builder import MessageBuilder
 from .catalog import MAX_INTERVAL_MS, MIN_INTERVAL_MS, Catalog, Entry
-from .devices import HEARTBEAT_SECONDS, DeviceRegistry, NetworkManager
+from .devices import HEARTBEAT_SECONDS, PGN_ISO_REQUEST, DeviceRegistry, NetworkManager
 from .profiles import COMPLETE, PROFILES, Profile
 from .synthesis import Mode
 from .world import KNOT, SWITCH_COUNT, Scenario, World, clamp
@@ -28,6 +28,7 @@ _STEP_SECONDS = 0.1
 _MAX_STEP_SECONDS = 1.0
 _SPREAD_SECONDS = 1.0
 _PGN_SWITCH_CONTROL = 127502
+MIN_LOAD = 10
 _SWITCH_STATUS = "127501:binarySwitchBankStatus"
 
 
@@ -56,7 +57,6 @@ class Simulator:
         self.devices = DeviceRegistry(COMPLETE)
         self.network = NetworkManager(database, codec, self.devices, bus.publish)
         self.builder = MessageBuilder(database, codec, self.world, self.devices)
-        self.running = True
         self._queue: list[tuple[float, int, str]] = []
         # Changing an entry invalidates its place in the queue.
         self._versions: dict[str, int] = {}
@@ -83,8 +83,7 @@ class Simulator:
         now = self._clock()
         self._last_step = now
         self._next_heartbeat = now + 1
-        if self.running:
-            self.network.announce()
+        self.network.announce()
         for entry in self.catalog:
             self._plan(entry)
 
@@ -93,10 +92,10 @@ class Simulator:
         now = self._clock()
         elapsed = now - (self._last_step if self._last_step is not None else now)
         if elapsed >= _STEP_SECONDS:
-            if self.running:
+            if self._bus.sending:
                 self.world.step(min(elapsed, _MAX_STEP_SECONDS))
             self._last_step = now
-        if self.running and now >= self._next_heartbeat:
+        if self._bus.sending and now >= self._next_heartbeat:
             self.network.beat()
             self._next_heartbeat = now + HEARTBEAT_SECONDS
         while self._queue and self._queue[0][0] <= now:
@@ -104,9 +103,11 @@ class Simulator:
             entry = self.catalog.get(key)
             if entry is None or self._versions.get(key) != version:
                 continue
-            if not (self.running and entry.enabled):
+            if not (self._bus.sending and entry.enabled):
                 continue
-            self._transmit(entry)
+            # Above the limit nothing is built, which saves the processor as well.
+            if self._bus.has_room_for_data():
+                self._transmit(entry)
             # After a delay the schedule continues, without a burst to catch up.
             following = max(due + entry.interval_ms / 1000, now)
             heapq.heappush(self._queue, (following, version, key))
@@ -116,7 +117,7 @@ class Simulator:
     def _plan(self, entry: Entry) -> None:
         key = entry.definition.key
         self._versions[key] = version = self._versions.get(key, 0) + 1
-        if not (self.running and entry.enabled and entry.periodic):
+        if not (self._bus.sending and entry.enabled and entry.periodic):
             return
         # Spread the start, so that not everything is sent at the same moment.
         spread = min(entry.interval_ms / 1000, _SPREAD_SECONDS)
@@ -134,15 +135,18 @@ class Simulator:
             return
         entry.error = None
         for message in messages:
-            self._bus.publish(message)
-            entry.sent += 1
+            entry.sent += self._bus.publish(message)
 
     def _handle(self, event: BusEvent) -> None:
         """React to messages from the connected servers."""
-        if event.origin == SIMULATOR or not self.running:
+        if event.origin == SIMULATOR:
             return
         message = event.message
-        self.network.handle(message)
+        # One request can lead to an answer of every device.
+        if message.pgn != PGN_ISO_REQUEST or (
+            self._bus.sending and self._bus.outgoing.has_room()
+        ):
+            self.network.handle(message)
         if message.pgn == _PGN_SWITCH_CONTROL:
             self._control_switches(message)
 
@@ -159,7 +163,7 @@ class Simulator:
 
     def _report_switches(self) -> None:
         entry = self.catalog.get(_SWITCH_STATUS)
-        if entry is not None and entry.enabled and self.running:
+        if entry is not None and entry.enabled and self._bus.sending:
             self._transmit(entry)
 
     # -- Control ----------------------------------------------------------
@@ -168,9 +172,16 @@ class Simulator:
         """Send an entry now; return the number of messages."""
         messages = self.builder.build(entry, destination)
         for message in messages:
-            self._bus.publish(message)
+            self.send(message)
             entry.sent += 1
         return len(messages)
+
+    def send(self, message: Message) -> None:
+        """Send a message for the user, or raise when that is not possible."""
+        if not self._bus.sending:
+            raise SettingsError("Sending is off")
+        if not self._bus.publish(message):
+            raise SettingsError("The limit of the bus load has been reached")
 
     def update_entry(self, entry: Entry, changes: Mapping[str, Any]) -> None:
         """Change the settings of one PGN, all or nothing."""
@@ -246,9 +257,19 @@ class Simulator:
 
         for key, value in changes.items():
             match key:
-                case "running":
-                    running = _boolean(value, key)
-                    actions.append(lambda state=running: self._set_running(state))
+                case "sending":
+                    sending = _boolean(value, key)
+                    actions.append(lambda state=sending: self._set_sending(state))
+                case "receiving":
+                    receiving = _boolean(value, key)
+                    actions.append(
+                        lambda state=receiving: setattr(self._bus, "receiving", state)
+                    )
+                case "max_load":
+                    load = round(_number(value, key, MIN_LOAD, 100))
+                    actions.append(
+                        lambda percent=load: setattr(self._bus, "max_load", percent)
+                    )
                 case "profile":
                     if value not in list(PROFILES):
                         raise SettingsError(f"Unknown profile: {value}")
@@ -297,18 +318,16 @@ class Simulator:
         self.catalog.set_defaults(profile.enabled, profile.intervals)
         self.network.assign_names()
         self.network.set_transmitted(self.catalog)
-        if self.running:
-            self.network.announce()
+        self.network.announce()
         for entry in self.catalog:
             self._plan(entry)
 
-    def _set_running(self, running: bool) -> None:
-        if running == self.running:
+    def _set_sending(self, sending: bool) -> None:
+        if sending == self._bus.sending:
             return
-        self.running = running
+        self._bus.sending = sending
         self._last_step = self._clock()
-        if running:
-            self.network.announce()
+        self.network.announce()
         for entry in self.catalog:
             self._plan(entry)
 
@@ -319,7 +338,9 @@ class Simulator:
         world = self.world
         return {
             "profile": self.devices.profile.key,
-            "running": self.running,
+            "sending": self._bus.sending,
+            "receiving": self._bus.receiving,
+            "max_load": self._bus.max_load,
             "scenario": world.scenario.value,
             "target_heading": round(math.degrees(world.target_heading), 1),
             "wind_speed": round(world.true_wind_speed / KNOT, 1),
