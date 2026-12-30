@@ -160,7 +160,21 @@ voorbeeldboot alleen het label Internet, want de windmeter zendt alleen de schij
 
 Waarden waarvoor de boot geen instrument heeft en die ook niet van internet komen, staan niet in het overzicht. Bij de
 voorbeeldboot zijn dat motor, accu, brandstof, drinkwater en het schakelpaneel. Voeg een instrument toe dat ze zendt,
-en ze verschijnen.
+en ze verschijnen. Dat gebeurt ook als een server of app ze zendt.
+
+### Ontvangen waarden
+
+Zendt Signal K of een andere server zelf waarden van de boot, dan staan die bij **Boot** onder de waarde van de
+simulator, met het label Ontvangen en het adres van de afzender. Ze veranderen niets aan de gesimuleerde boot. Na tien
+seconden zonder nieuw bericht verdwijnen ze.
+
+- **Ware wind** toont de app als hoek vanaf de boeg. Zendt een server de windrichting ten opzichte van het noorden, dan
+  rekent de app die om met de koers van de simulator.
+- **Prestatiegegevens van B&G** (130824) zijn onder meer polarsnelheid, prestatie, doelsnelheid, doelwindhoek en VMG.
+  "Wind Angle True" uit dit bericht staat er niet bij, omdat afzenders dat veld verschillend vullen.
+- Al het andere staat op het tabblad **Ontvangen**.
+
+Onderaan het tabblad **Instrumenten** staat welke andere afzenders de laatste twee minuten iets zonden, en welke PGN's.
 
 ## Sturen
 

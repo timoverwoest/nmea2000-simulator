@@ -16,6 +16,9 @@ import { t } from "./i18n.js";
 import { cardTitle } from "./links.js";
 
 const EMPTY = "";
+const SENDERS_MS = 5000;
+// The heartbeat of a device comes once a minute.
+const SILENT_SECONDS = 120;
 
 const button = (text, onclick, properties = {}) =>
   h(
@@ -189,7 +192,45 @@ const editInstrument = (instrument, data, names, onSave) => {
   );
 };
 
+// The devices outside the simulator, with everything they sent lately.
+const createSenders = () => {
+  const body = h("tbody");
+  const none = h("p", { className: "hint" }, t("nothing_received"));
+  const update = (streams) => {
+    const senders = new Map();
+    for (const stream of streams) {
+      if (!stream.received || stream.age > SILENT_SECONDS) continue;
+      const key = `${stream.origin} ${stream.source}`;
+      const sender = senders.get(key) ?? { ...stream, names: new Set() };
+      sender.names.add(`${stream.pgn} ${stream.name}`);
+      senders.set(key, sender);
+    }
+    none.hidden = senders.size > 0;
+    body.replaceChildren(
+      ...[...senders.values()].map(({ source, origin, names }) =>
+        h(
+          "tr",
+          {},
+          h("td", { className: "number" }, String(source)),
+          h("td", {}, origin),
+          h("td", {}, [...names].sort().join(", "))
+        )
+      )
+    );
+  };
+  const element = h(
+    "section",
+    { className: "card" },
+    cardTitle(t("other_senders"), "waar-een-waarde-vandaan-komt"),
+    h("p", { className: "hint" }, t("other_senders_hint")),
+    table([t("address"), t("connection"), t("sends")], body),
+    none
+  );
+  return { element, update };
+};
+
 export const createEquipment = () => {
+  const senders = createSenders();
   let data = null;
   let names = new Map();
 
@@ -391,6 +432,7 @@ export const createEquipment = () => {
         button(t("add"), addInstrument)
       )
     ),
+    senders.element,
     h(
       "section",
       { className: "card" },
@@ -426,5 +468,17 @@ export const createEquipment = () => {
   const update = (status) => {
     inactive.hidden = status.controls.profile === "example_boat";
   };
-  return { element, show: load, update };
+  let timer = null;
+  const refresh = async () => {
+    const streams = await request("GET", "streams").catch(() => null);
+    if (streams) senders.update(streams);
+  };
+  const show = () => {
+    clearInterval(timer);
+    timer = setInterval(refresh, SENDERS_MS);
+    refresh();
+    return load();
+  };
+  const hide = () => clearInterval(timer);
+  return { element, show, hide, update };
 };

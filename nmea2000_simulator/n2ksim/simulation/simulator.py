@@ -22,6 +22,7 @@ from .devices import HEARTBEAT_SECONDS, PGN_ISO_REQUEST, DeviceRegistry, Network
 from .polar import Polar, PolarError
 from .profiles import COMPLETE, COMPLETE_KEY, EXAMPLE_BOAT_KEY, PROFILE_KEYS, Profile
 from .providers import AIS_PROVIDERS, OWN_SHIP_IDS
+from .received import Received
 from .sources import Sources
 from .synthesis import Mode
 from .world import KNOT, SWITCH_COUNT, Scenario, Steering, Target, World, clamp
@@ -81,7 +82,9 @@ class Simulator:
         self._skips: dict[str, float] = {}
         self._wake = asyncio.Event()
         self.network.set_transmitted(self.catalog)
+        self.received = Received(database, codec, self.world, self._clock)
         bus.subscribe(self._handle)
+        bus.subscribe(self.received.handle)
         bus.wake = self._wake.set
 
     # -- Running ----------------------------------------------------------

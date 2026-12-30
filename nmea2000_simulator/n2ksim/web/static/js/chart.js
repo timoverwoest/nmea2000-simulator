@@ -43,6 +43,7 @@ export const createChart = (info) => {
           { className: "card" },
           cardTitle(t("boat"), "waar-een-waarde-vandaan-komt"),
           boat.list,
+          boat.note,
           sourceLegend()
         ),
         h(

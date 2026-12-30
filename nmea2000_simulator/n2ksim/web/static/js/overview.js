@@ -151,6 +151,7 @@ export const createOverview = (info, open) => {
       { className: "card" },
       cardTitle(t("boat"), "waar-een-waarde-vandaan-komt"),
       boat.list,
+      boat.note,
       sourceLegend()
     )
   );

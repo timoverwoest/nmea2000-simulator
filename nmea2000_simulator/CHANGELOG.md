@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.6.0 - 2026-12-30
+
+- **Ontvangen waarden bij Boot.** Zendt een server of app waarden van de boot, zoals Signal K, dan staan ze bij de
+  tegel van die waarde, met het adres van de afzender. Zo vergelijk je ze meteen met de simulator. De gesimuleerde
+  boot verandert er niet door.
+- **Prestatiegegevens van B&G.** Uit PGN 130824 komen onder meer polarsnelheid, prestatie, doelsnelheid,
+  doelwindhoek en VMG. Ze verschijnen zodra een server ze zendt.
+- **Andere apparaten.** Het tabblad Instrumenten toont welke andere afzenders op het netwerk zitten en welke PGN's ze
+  zenden.
+
 ## 0.5.0 - 2026-12-30
 
 - **Kaart.** Een nieuw tabblad toont de boot op een zeekaart van OpenSeaMap, met vectoren voor snelheid, stroming

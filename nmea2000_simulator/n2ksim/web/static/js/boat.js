@@ -17,6 +17,7 @@ const coordinate = (value, positive, negative) => {
 };
 
 export const rudder = (value) => {
+  if (typeof value !== "number") return degrees(value);
   const size = degrees(Math.abs(value));
   if (Math.abs(value) < 0.5) return size;
   return `${size} ${t(value > 0 ? "starboard" : "port_side")}`;
@@ -52,6 +53,14 @@ const ALWAYS = new Set(["polar_speed", "performance_now"]);
 export const REST = [
   ["polar_speed", (b) => knots(b.polar_speed)],
   ["performance_now", (b) => percent(b.performance)],
+  // The simulator does not know these; a server such as Signal K can send them.
+  ["optimum_wind_angle", (b) => degrees(b.optimum_wind_angle)],
+  ["target_wind_angle", (b) => degrees(b.target_wind_angle)],
+  ["target_speed", (b) => knots(b.target_speed)],
+  ["vmg", (b) => knots(b.vmg)],
+  ["vmg_performance", (b) => percent(b.vmg_performance)],
+  ["mast_wind_angle", (b) => degrees(b.mast_wind_angle)],
+  ["mean_wind_direction", (b) => degrees(b.mean_wind_direction)],
   ["chart_depth", (b) => meters(b.chart_depth)],
   ["tide", (b) => meters(b.tide)],
   ["roll", (b) => degrees(b.roll)],
@@ -59,7 +68,16 @@ export const REST = [
   ["engine_temperature", (b) => celsius(b.engine_temperature)],
   [
     "battery",
-    (b) => `${number(b.battery_voltage, 2)} V ${percent(b.battery_charge)}`,
+    // Another device may send only one of the two.
+    (b) =>
+      [
+        b.battery_voltage === undefined
+          ? ""
+          : `${number(b.battery_voltage, 2)} V`,
+        b.battery_charge === undefined ? "" : percent(b.battery_charge),
+      ]
+        .filter(Boolean)
+        .join(" "),
   ],
   ["fuel", (b) => percent(b.fuel)],
   ["water", (b) => percent(b.water)],
@@ -75,25 +93,60 @@ export const REST = [
   ],
 ];
 
-// Values of the boat, each with where it comes from.
+// More devices which send the same value would only make the page long.
+const MAX_SENDERS = 3;
+
+// The same value, as another device on the network sends it.
+const createReceived = () => {
+  const value = h("span", { className: "received-value" });
+  const source = createSource();
+  const element = h(
+    "dd",
+    { className: "origin", hidden: true },
+    value,
+    source.element
+  );
+  const update = (item, format) => {
+    element.hidden = !item;
+    if (!item) return;
+    setText(value, format(item.values));
+    source.update({ received: true, address: item.address });
+  };
+  return { element, update };
+};
+
+// Values of the boat, each with where it comes from and what others say about it.
 export const boatTiles = (specification) => {
   const { list, update: updateValues } = tiles(specification);
   const essential = new Set([...ALWAYS, ...SAILING.map(([key]) => key)]);
-  const sources = specification.map(([key], index) => {
+  const sources = specification.map(([key, format], index) => {
     const source = createSource();
     const element = list.children[index];
-    element.append(h("dd", { className: "origin" }, source.element));
-    return { key, element, source };
+    const others = Array.from({ length: MAX_SENDERS }, createReceived);
+    element.append(
+      h("dd", { className: "origin" }, source.element),
+      ...others.map((other) => other.element)
+    );
+    return { key, format, element, source, others };
   });
-  const update = ({ boat, sources: found }) => {
+  const note = h("p", { className: "hint", hidden: true });
+  const update = ({ boat, sources: found, received, controls }) => {
     updateValues(boat);
-    for (const { key, element, source } of sources) {
-      const { sent, internet } = found[key];
-      source.update(found[key]);
-      element.hidden = !(essential.has(key) || sent.length || internet);
+    for (const { key, format, element, source, others } of sources) {
+      const own = found[key] ?? { sent: [], internet: false };
+      const items = received[key] ?? [];
+      source.update(own);
+      // What the simulator only calculates is not shown as a value of the boat when
+      // another device sends the real one.
+      const isKnown = own.sent.length > 0 || own.internet || essential.has(key);
+      element.classList.toggle("only-received", !isKnown);
+      element.hidden = !(isKnown || items.length);
+      others.forEach((other, index) => other.update(items[index], format));
     }
+    note.hidden = controls.receiving && Object.keys(received).length > 0;
+    setText(note, t(controls.receiving ? "nothing_received" : "receiving_off"));
   };
-  return { list, update };
+  return { list, note, update };
 };
 
 export const tiles = (specification) => {

@@ -265,6 +265,7 @@ class WebServer:
                 "vessels": len(world.ships),
             },
             "sources": self._simulator.sources.values(),
+            "received": self._simulator.received.values(),
             "polar": None
             if polar is None
             else {

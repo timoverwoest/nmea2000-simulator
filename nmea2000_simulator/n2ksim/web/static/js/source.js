@@ -15,10 +15,12 @@ export const createSource = (className = "sources") => {
     sent = [],
     internet = false,
     received = false,
+    // The address of the device which it was received from.
+    address = null,
     // A message on the bus is always sent, also when the user made it.
     isSent = sent.length > 0,
   }) => {
-    const key = JSON.stringify([sent, internet, received, isSent]);
+    const key = JSON.stringify([sent, internet, received, address, isSent]);
     if (key === shown) return;
     shown = key;
     element.replaceChildren(
@@ -27,6 +29,8 @@ export const createSource = (className = "sources") => {
         sent.length > 0 &&
           h("span", { className: "senders" }, sent.map(short).join(", ")),
         received && badge("received"),
+        address !== null &&
+          h("span", { className: "senders" }, t("from_address", { address })),
         internet && badge("internet"),
         !isSent && !received && !internet && badge("calculated"),
       ].filter(Boolean)

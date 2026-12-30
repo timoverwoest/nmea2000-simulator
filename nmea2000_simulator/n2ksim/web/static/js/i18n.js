@@ -71,6 +71,22 @@ const TEXTS = {
     air_temperature: "Air temperature",
     polar_speed: "Polar speed",
     performance_now: "Performance now",
+    optimum_wind_angle: "Optimum wind angle",
+    target_wind_angle: "Target wind angle",
+    target_speed: "Target speed",
+    vmg: "VMG to wind",
+    vmg_performance: "VMG performance",
+    mast_wind_angle: "Wind angle to mast",
+    mean_wind_direction: "Mean wind direction",
+    from_address: "address {address}",
+    receiving_off:
+      "Receiving is off, so values from servers and apps are missing here.",
+    nothing_received:
+      "No connected server or app sends values of the boat now.",
+    other_senders: "Other devices on the network",
+    other_senders_hint:
+      "What connected servers and apps send, such as Signal K. The simulator does not send this itself.",
+    connection: "Connection",
     pressure: "Air pressure",
     waves: "Waves",
     current: "Current",
@@ -421,6 +437,22 @@ const TEXTS = {
     air_temperature: "Luchttemperatuur",
     polar_speed: "Snelheid volgens polar",
     performance_now: "Prestatie nu",
+    optimum_wind_angle: "Optimale windhoek",
+    target_wind_angle: "Doelwindhoek",
+    target_speed: "Doelsnelheid",
+    vmg: "VMG ten opzichte van de wind",
+    vmg_performance: "VMG-prestatie",
+    mast_wind_angle: "Windhoek bij de mast",
+    mean_wind_direction: "Gemiddelde windrichting",
+    from_address: "adres {address}",
+    receiving_off:
+      "Ontvangen staat uit, dus waarden van servers en apps ontbreken hier.",
+    nothing_received:
+      "Er is nu geen verbonden server of app die waarden van de boot zendt.",
+    other_senders: "Andere apparaten op het netwerk",
+    other_senders_hint:
+      "Wat verbonden servers en apps zenden, zoals Signal K. De simulator zendt dit niet zelf.",
+    connection: "Verbinding",
     pressure: "Luchtdruk",
     waves: "Golven",
     current: "Stroming",
@@ -733,9 +765,11 @@ export const t = (key, values = {}) =>
   );
 
 export const number = (value, digits = 0) =>
-  value.toLocaleString(language, {
-    minimumFractionDigits: digits,
-    maximumFractionDigits: digits,
-    // No minus sign for a value which is rounded to zero.
-    signDisplay: "negative",
-  });
+  (value ?? null) === null
+    ? "–"
+    : value.toLocaleString(language, {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+        // No minus sign for a value which is rounded to zero.
+        signDisplay: "negative",
+      });

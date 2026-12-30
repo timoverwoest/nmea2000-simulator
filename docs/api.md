@@ -65,3 +65,6 @@ Een wijziging geldt helemaal of niet: is één waarde ongeldig, dan verandert er
 
 `sources` in de status geeft per waarde welke instrumenten hem zenden (`sent`) en of hij van internet komt
 (`internet`). Verzonden berichten in `/api/streams` en `/api/history` hebben dezelfde twee sleutels.
+
+`received` in de status geeft per waarde wat andere apparaten de laatste tien seconden zonden: een lijst met
+`address` en `values`, in dezelfde eenheden als `boat`.
