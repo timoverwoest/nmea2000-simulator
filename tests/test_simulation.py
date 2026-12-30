@@ -1,6 +1,7 @@
 """The boat, the catalog, the devices and the schedule."""
 
 import math
+import statistics
 
 import pytest
 
@@ -716,3 +717,33 @@ def test_switches_follow_a_command(bench, codec, database):
     data = codec.encode(definition, {"instance": 1, "switch1": 1})
     bench.publish(Message(127502, 100, data), "client")
     assert bench.simulator.world.switches[0] is False
+
+
+def _wind_turns(world, count, seconds):
+    """Return how far the wind is from its average, after every step."""
+    turns = []
+    for _ in range(count):
+        world.step(seconds)
+        turn = math.degrees(world.wind_direction - world.true_wind_direction)
+        turns.append((turn + 180) % 360 - 180)
+    return turns
+
+
+def test_wind_turns_at_random_around_its_average():
+    turns = _wind_turns(World(), 40_000, 1)
+    assert statistics.mean(turns) == pytest.approx(0, abs=1)
+    assert 3.5 < statistics.pstdev(turns) < 6
+    assert max(map(abs, turns)) <= 15.001
+    # A wave would look like itself again after its period.
+    for lag in range(600, 3600, 150):
+        assert abs(statistics.correlation(turns[:-lag], turns[lag:])) < 0.35
+    # Another seed gives another wind; the same one repeats it.
+    assert _wind_turns(World(), 50, 1) == turns[:50]
+    assert _wind_turns(World(seed=2), 50, 1) != turns[:50]
+
+
+def test_wind_does_not_depend_on_the_length_of_the_steps():
+    spreads = [
+        statistics.pstdev(_wind_turns(World(), 20_000, seconds)) for seconds in (0.5, 2)
+    ]
+    assert spreads[0] == pytest.approx(spreads[1], rel=0.35)

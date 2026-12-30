@@ -71,6 +71,10 @@ class Steering(StrEnum):
     FIXED_RUDDER = "fixed_rudder"
 
 
+# How far the wind turns away from its average.
+_MAX_WIND_TURN = math.radians(15)
+
+
 @dataclass(slots=True)
 class _Wander:
     """A value which drifts between -1 and 1, slowly and at random."""
@@ -85,6 +89,25 @@ class _Wander:
             self._goal = chance.uniform(-1, 1)
             self._until = now + chance.uniform(10, 40)
         self.value += (self._goal - self.value) * (1 - math.exp(-seconds / 8))
+
+
+@dataclass(slots=True)
+class _Turbulence:
+    """A random deviation around zero, which forgets itself after some time.
+
+    This is an Ornstein-Uhlenbeck process: it never repeats, and it does not depend on
+    the length of the steps.
+    """
+
+    spread: float
+    memory: float
+    value: float = 0
+
+    def step(self, seconds: float, chance: random.Random) -> None:
+        """Move on; without chance the deviation would fade away."""
+        kept = math.exp(-seconds / self.memory)
+        fresh = self.spread * math.sqrt(1 - kept * kept)
+        self.value = kept * self.value + chance.gauss(0, fresh)
 
 
 @dataclass(slots=True)
@@ -232,6 +255,17 @@ class World:
     _gust: float = field(default=0, init=False, repr=False)
     _form: _Wander = field(default_factory=_Wander, init=False, repr=False)
     _yaw: _Wander = field(default_factory=_Wander, init=False, repr=False)
+    # The wind shifts over minutes, and flutters within every gust.
+    _shift: _Turbulence = field(
+        default_factory=lambda: _Turbulence(math.radians(4), 240),
+        init=False,
+        repr=False,
+    )
+    _flutter: _Turbulence = field(
+        default_factory=lambda: _Turbulence(math.radians(2.5), 10),
+        init=False,
+        repr=False,
+    )
     _zigzag_side: int = field(default=1, init=False, repr=False)
     _wave_phase: float = field(default=0, init=False, repr=False)
     _track: float = field(default=0, init=False, repr=False)
@@ -413,9 +447,12 @@ class World:
             # The strongest gust is about twice the usual deviation.
             gustiness = clamp((real.wind_gust / speed - 1) / 2, 0, _MAX_GUSTINESS)
         self.wind_speed = max(0.0, speed * (1 + gustiness * self._gust))
+        for part in (self._shift, self._flutter):
+            part.step(seconds, self._random)
+        turn = self._shift.value + self._flutter.value
         self.wind_direction = wrap(
             _known(real.wind_direction, self.true_wind_direction)
-            + math.radians(6) * math.sin(self.time / 47)
+            + clamp(turn, -_MAX_WIND_TURN, _MAX_WIND_TURN)
         )
 
     def _step_steering(self, seconds: float) -> None:

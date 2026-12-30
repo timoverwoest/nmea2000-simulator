@@ -45,4 +45,5 @@ Wat nog een aanname is, staat bij [de voorbeeldboot](voorbeeldboot.md).
 | --- | --- |
 | Kaartbeelden en gebruiksregels: naam van de app, zeven dagen bewaren, bronvermelding | [Tile Usage Policy van OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) |
 | Zeetekens; de beelden vallen onder CC BY-SA. Eigen gebruiksregels zijn niet gevonden, dus gelden die van OpenStreetMap ook hiervoor | [OpenSeaMap op de wiki van OpenStreetMap](https://wiki.openstreetmap.org/wiki/OpenSeaMap) |
+| Hoe de windrichting draait: 4° over minuten en 2,5° in vlagen (standaardafwijking), hooguit 15° | aanname; niet vergeleken met metingen |
 | Hoe snel de boot draait | aanname: eigen model van een jacht van 11 meter, niet vergeleken met metingen |

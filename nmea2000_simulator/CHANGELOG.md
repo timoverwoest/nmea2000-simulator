@@ -14,6 +14,8 @@
 - **Herkomst.** Bij elke waarde en elk bericht staat of een instrument het zendt, of het is ontvangen, of het van
   internet komt, of dat alleen de simulator het berekent. Motor, accu, tanks en schakelpaneel verdwijnen uit het
   overzicht als de boot er geen instrument voor heeft.
+- **Grillige wind.** De windrichting draait nu willekeurig, in minuten en in vlagen. Eerder was het een vaste golf van
+  vijf minuten.
 - **Documentatie.** De webinterface heeft links naar de handleiding, en per PGN naar Canboat.
 
 ## 0.4.0 - 2026-12-30
