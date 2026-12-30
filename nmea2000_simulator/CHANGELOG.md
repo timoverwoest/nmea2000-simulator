@@ -25,8 +25,9 @@
   als de lijst stilstaat.
 - **Stabieler.** Een te lang bericht verbreekt de verbinding niet meer, een wijziging tijdens het opslaan
   gaat niet meer verloren, en stoppen duurt korter.
-- **Let op bij het bijwerken:** zenden en ontvangen staan na het bijwerken uit. De poorten 60002 en 8881 en de optie UDP-doelen zijn vervallen. Kies het
-  formaat bij een server, en vul UDP-doelen in de webinterface in.
+- **Let op bij het bijwerken:** zenden en ontvangen staan na het bijwerken uit. De poorten 60002 en 8881
+  en de optie UDP-doelen zijn vervallen. Kies het formaat bij een server, en vul UDP-doelen in de
+  webinterface in.
 - **Illustraties** in de README's en de documentatie.
 
 ## 0.1.0 - 2026-12-30
