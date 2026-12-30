@@ -17,7 +17,7 @@ from n2ksim.simulation.catalog import Catalog, Category
 from n2ksim.simulation.profiles import PROFILES
 from n2ksim.simulation.providers import PROVIDERS
 from n2ksim.simulation.simulator import SettingsError, Simulator
-from n2ksim.simulation.synthesis import Mode, value_range
+from n2ksim.simulation.synthesis import Mode
 from n2ksim.simulation.world import KNOT, Scenario, World
 from n2ksim.watchdog import Watchdog
 
@@ -283,7 +283,7 @@ def test_values_stay_within_the_range_of_the_database(bench, codec, mode):
                 value = values.get(item.id)
                 if item.type != "NUMBER" or value is None or item.match is not None:
                     continue
-                low, high = value_range(item)
+                low, high = item.limits
                 margin = item.resolution
                 assert low - margin <= value <= high + margin, (
                     entry.definition.key,
@@ -653,6 +653,32 @@ def test_device_with_the_higher_name_moves(bench):
     assert device.address == 1
     entry = bench.entry("129025:positionRapidUpdate")
     assert bench.simulator.builder.build(entry)[0].source == 1
+
+
+def test_a_device_without_an_address_is_silent_and_tries_again(bench):
+    manager = bench.simulator.network
+    for address in range(254):
+        manager.handle(Message(60928, address, bytes(8)))
+    assert not any(device.online for device in bench.simulator.devices)
+    bench.settle()
+    bench.events.clear()
+    bench.run(3)
+    assert not bench.events
+    manager.announce()
+    bench.settle()
+    addresses = {device.address for device in bench.simulator.devices}
+    assert len(addresses) == 12
+    assert 254 not in addresses
+
+
+def test_the_time_of_a_message_is_when_it_passes(bench):
+    # Offered from the lowest to the highest priority: they pass the other way round.
+    for priority in range(7, -1, -1):
+        bench.bus.publish(Message(127250, 1, bytes(8), priority=priority))
+    bench.settle()
+    assert [event.message.priority for event in bench.events] == list(range(8))
+    times = [event.timestamp for event in bench.events]
+    assert times == sorted(times)
 
 
 def test_switches_follow_a_command(bench, codec, database):

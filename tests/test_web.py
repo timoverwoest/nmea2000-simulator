@@ -11,7 +11,9 @@ import yaml
 
 from n2ksim import __version__
 from n2ksim.application import Application, Ports
+from n2ksim.bus import BusEvent
 from n2ksim.config import ConfigError, Options
+from n2ksim.protocol.message import Message
 from n2ksim.web.server import STATIC
 
 APP = Path(__file__).parent.parent / "nmea2000_simulator"
@@ -96,6 +98,42 @@ async def test_raw_message_shows_up_in_the_history(client):
     stream = next(item for item in streams if item["pgn"] == 130000)
     details = await (await client.get(f"/api/streams/{stream['id']}")).json()
     assert details["fields"]
+
+
+async def test_history_is_complete_and_survives_a_restart(client, application):
+    application.simulator.control({"sending": False, "receiving": False})
+    application.monitor.clear()
+    for number in range(500):
+        message = Message(130000, number % 250, b"\0")
+        application.monitor.handle(BusEvent(message, [], "client"))
+    history = await (await client.get("/api/history")).json()
+    assert len(history) == 500
+    newest = history[-1]["id"]
+    assert await (await client.get(f"/api/history?after={newest}")).json() == []
+    # A page of before the restart asks for a number which does not exist yet.
+    history = await (await client.get(f"/api/history?after={newest + 9999}")).json()
+    assert len(history) == 500
+
+
+async def test_settings_are_saved_when_stopping_fails(tmp_path, monkeypatch):
+    app = Application(tmp_path, ports=Ports(0, 0, 0, 0, 0), host="127.0.0.1")
+    ready = asyncio.Event()
+    task = asyncio.create_task(app.run(ready.set))
+    await asyncio.wait_for(ready.wait(), 5)
+
+    stop = app.web.stop
+
+    async def broken():
+        await stop()
+        raise OSError("The port is gone")
+
+    monkeypatch.setattr(app.web, "stop", broken)
+    app.simulator.control({"scenario": "moored"})
+    app.store.schedule()
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    assert "moored" in (tmp_path / "state.json").read_text(encoding="utf-8")
+    assert not any(server.clients for server in app.gateway.servers)
 
 
 async def test_gateway_can_be_changed_and_reset(client, application):

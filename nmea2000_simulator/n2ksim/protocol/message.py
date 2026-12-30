@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-import time
+from dataclasses import dataclass
 
 BROADCAST = 255
 NULL_ADDRESS = 254
@@ -70,7 +69,6 @@ class Message:
     data: bytes
     destination: int = BROADCAST
     priority: int = 6
-    timestamp: float = field(default_factory=time.time)
 
     def __post_init__(self) -> None:
         """Reject values which do not fit in a CAN identifier."""

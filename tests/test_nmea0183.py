@@ -28,9 +28,10 @@ class Converter:
     def __call__(self, key, at=0.0, **values):
         definition = self._database.get(key)
         data = self._codec.encode(definition, values)
-        message = Message(definition.pgn, 1, data, timestamp=MOMENT + at)
+        message = Message(definition.pgn, 1, data)
         frames = Fragmenter(self._database.packet_type).split(message)
-        text = self._format.encode(BusEvent(message, frames, SIMULATOR)).decode()
+        event = BusEvent(message, frames, SIMULATOR, timestamp=MOMENT + at)
+        text = self._format.encode(event).decode()
         return [line.split("*")[0] for line in text.splitlines()]
 
 

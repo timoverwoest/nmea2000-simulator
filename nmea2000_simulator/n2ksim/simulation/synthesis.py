@@ -6,7 +6,7 @@ that every PGN of the database can be sent with sensible content.
 
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Container, Mapping
 from datetime import UTC, datetime
 from enum import StrEnum
 import math
@@ -63,10 +63,17 @@ class Synthesizer:
         self._choices: dict[tuple[str | None, int | None], _Choices] = {}
 
     def create(
-        self, definition: PgnDef, mode: Mode = Mode.REALISTIC, repeat: int = 2
+        self,
+        definition: PgnDef,
+        mode: Mode = Mode.REALISTIC,
+        repeat: int = 2,
+        known: Container[str] = (),
     ) -> Values:
-        """Return values for all fields; groups get ``repeat`` entries."""
-        return self._create(definition, definition.layout, mode, repeat, 0)
+        """Return values for all fields; groups get ``repeat`` entries.
+
+        The ``known`` fields get None: the caller has a better value.
+        """
+        return self._create(definition, definition.layout, mode, repeat, 0, known)
 
     def _create(
         self,
@@ -75,6 +82,7 @@ class Synthesizer:
         mode: Mode,
         repeat: int,
         index: int,
+        known: Container[str] = (),
     ) -> Values:
         values: Values = {}
         dynamic: FieldDef | None = None
@@ -87,6 +95,9 @@ class Synthesizer:
                 ]
                 continue
             if item.is_filler:
+                continue
+            if item.id in known and item.match is None:
+                values[item.id] = None
                 continue
             target = item
             if item.type == "DYNAMIC_FIELD_VALUE" and dynamic:
@@ -167,7 +178,7 @@ class Synthesizer:
         return numbers, next(sensible, numbers[0])
 
     def _number(self, item: FieldDef, phase: int, mode: Mode) -> float | int:
-        low, high = value_range(item)
+        low, high = item.limits
         if mode is Mode.SWEEP:
             position = (self._world.time / _SWEEP_SECONDS + phase / 997) % 1
             return fit(item, low + (high - low) * position)
@@ -176,26 +187,9 @@ class Synthesizer:
         return fit(item, center + amplitude * wave)
 
 
-def value_range(item: FieldDef) -> tuple[float, float]:
-    """Return the lowest and highest valid value of a numeric field."""
-    bits = item.bits or 1
-    reserved = min(3, (1 << bits) - 2) if bits > 1 else 0
-    if item.signed:
-        low, high = -(1 << (bits - 1)) + 1, (1 << (bits - 1)) - 1 - reserved
-    else:
-        low, high = 0, (1 << bits) - 1 - reserved
-    minimum = low * item.resolution + item.offset
-    maximum = high * item.resolution + item.offset
-    if item.minimum is not None:
-        minimum = max(minimum, item.minimum)
-    if item.maximum is not None:
-        maximum = min(maximum, item.maximum)
-    return minimum, maximum
-
-
 def fit(item: FieldDef, value: float) -> float | int:
     """Limit a value to what its field can hold."""
-    low, high = value_range(item)
+    low, high = item.limits
     limited = clamp(value, low, high)
     return round(limited) if item.resolution == 1 else limited
 
@@ -303,7 +297,7 @@ def _typical(item: FieldDef, phase: int, world: World) -> tuple[float, float]:
     if "instance" in name or "identifier" in name or name.endswith(" id"):
         return 0, 0
     if item.resolution != 1:
-        low, high = value_range(item)
+        low, high = item.limits
         return low + (high - low) * 0.4, 0
     return phase % 5, 0
 

@@ -25,12 +25,13 @@ MOMENT = 1767284967.082
 
 
 def _event(database, message: Message) -> BusEvent:
-    return BusEvent(message, Fragmenter(database.packet_type).split(message), SIMULATOR)
+    frames = Fragmenter(database.packet_type).split(message)
+    return BusEvent(message, frames, SIMULATOR, timestamp=MOMENT)
 
 
 def _position() -> Message:
     data = bytes.fromhex("50C3B81347D82BC6")
-    return Message(129025, 127, data, priority=2, timestamp=MOMENT)
+    return Message(129025, 127, data, priority=2)
 
 
 def test_yacht_devices_line_equals_the_documented_example(database):
@@ -383,6 +384,24 @@ async def test_a_full_bus_refuses_after_a_while(application, monkeypatch):
         while not server.clients or not server.clients[0].refused:
             await asyncio.sleep(0.01)
     assert application.bus.refused == 1
+    writer.close()
+
+
+async def test_switching_off_does_not_refuse_what_was_waiting(application, monkeypatch):
+    monkeypatch.setattr(application.bus, "has_room", lambda *_: False)
+    server = application.gateway.servers[1]
+    _, writer = await _connect(application)
+    writer.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n" * 50)
+    await asyncio.sleep(0.2)
+    application.simulator.control({"receiving": False})
+    await asyncio.sleep(0.2)
+    assert server.clients[0].refused == 0
+    # The connection is free again for new data.
+    monkeypatch.undo()
+    application.simulator.control({"receiving": True})
+    writer.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n")
+    await asyncio.sleep(0.2)
+    assert server.clients[0].received == 1
     writer.close()
 
 

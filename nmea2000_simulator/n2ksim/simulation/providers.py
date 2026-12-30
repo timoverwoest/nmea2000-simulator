@@ -412,7 +412,7 @@ def _steering(world: World) -> list[Values]:
             "track": magnetic,
             "rudderLimit": math.radians(30),
             "offHeadingLimit": math.radians(15),
-            "vesselHeading": world.magnetic_heading,
+            "vesselHeading": wrap(world.heading - world.variation),
         }
     ]
 

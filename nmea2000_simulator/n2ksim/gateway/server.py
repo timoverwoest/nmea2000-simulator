@@ -276,6 +276,9 @@ class TcpGateway(_Gateway[ServerSettings]):
                 continue
             for message in client.decoder.feed(data):
                 await self._wait_for_room()
+                if not self._listens:
+                    # Switched off in the meantime: the rest is not refused, but gone.
+                    break
                 if self._bus.publish(message, client.id):
                     client.received += 1
                 else:
@@ -284,7 +287,7 @@ class TcpGateway(_Gateway[ServerSettings]):
     async def _wait_for_room(self) -> None:
         """Slow a busy client down for a while, before its message is refused."""
         for _ in range(_WAIT_STEPS):
-            if self._bus.has_room(GATEWAY):
+            if self._bus.has_room(GATEWAY) or not self._listens:
                 return
             await asyncio.sleep(_WAIT_SECONDS)
 

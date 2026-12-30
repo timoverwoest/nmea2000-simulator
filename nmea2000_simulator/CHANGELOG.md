@@ -16,6 +16,9 @@
   vertraging en de PGN's die waarden missen.
 - **Bescherming van Home Assistant.** Een server die te veel zendt, wordt afgeremd. Gebruikt de app te
   veel van de processor, dan stopt ze zelf met zenden en ontvangen.
+- **Tijden kloppen.** Een bericht krijgt de tijd waarop het over de bus gaat, ook als het moest wachten.
+- **Ontvangen is completer.** Het logboek slaat bij druk verkeer minder berichten over, en zoeken werkt ook
+  als de lijst stilstaat.
 - **Stabieler.** Een te lang bericht verbreekt de verbinding niet meer, een wijziging tijdens het opslaan
   gaat niet meer verloren, en stoppen duurt korter.
 - **Let op bij het bijwerken:** zenden en ontvangen staan na het bijwerken uit. De poorten 60002 en 8881 en de optie UDP-doelen zijn vervallen. Kies het

@@ -45,7 +45,7 @@ class MessageBuilder:
             )
         result = []
         for partial in partials:
-            values = self._synthesizer.create(definition, entry.mode, repeat)
+            values = self._synthesizer.create(definition, entry.mode, repeat, partial)
             _merge(values, partial, definition.layout)
             for path, value in entry.overrides.items():
                 set_path(values, path, value)
@@ -67,6 +67,7 @@ class MessageBuilder:
         return [
             self.message(definition, data, device.address, destination)
             for device in self._devices.senders_of(entry)
+            if device.online
             for data in payloads
         ]
 

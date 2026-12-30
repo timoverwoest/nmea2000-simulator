@@ -20,7 +20,7 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `GET /api/streams` | laatste bericht per PGN, bron en richting |
 | `DELETE /api/streams` | streams en geschiedenis wissen |
 | `GET /api/streams/{id}` | één stream, ontleed |
-| `GET /api/history?after=0` | berichten na dit nummer |
+| `GET /api/history?after=0` | berichten na dit nummer, uit de laatste 1000 |
 
 Een `key` is het PGN met de canboat-id, zoals `127250:vesselHeading`. Een veld in een herhaalde
 groep heeft een pad, zoals `list1.0.voltage`:

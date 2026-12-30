@@ -6,6 +6,7 @@ Apache License 2.0). Nothing in this package hard-codes the layout of a PGN.
 
 from __future__ import annotations
 
+from bisect import bisect_right
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -21,7 +22,7 @@ FILLER_TYPES = frozenset({"RESERVED", "SPARE"})
 _SENTINEL_KEYS = ("UnknownValue", "OutOfRangeValue", "ReservedValue")
 
 
-@dataclass(frozen=True, slots=True)
+@dataclass(frozen=True)
 class FieldDef:
     """One field of a PGN."""
 
@@ -51,6 +52,23 @@ class FieldDef:
     def is_filler(self) -> bool:
         """Return whether the field carries no information."""
         return self.type in FILLER_TYPES
+
+    @cached_property
+    def limits(self) -> tuple[float, float]:
+        """Return the lowest and highest valid value of a numeric field."""
+        bits = self.bits or 1
+        reserved = min(3, (1 << bits) - 2) if bits > 1 else 0
+        if self.signed:
+            low, high = -(1 << (bits - 1)) + 1, (1 << (bits - 1)) - 1 - reserved
+        else:
+            low, high = 0, (1 << bits) - 1 - reserved
+        minimum = low * self.resolution + self.offset
+        maximum = high * self.resolution + self.offset
+        if self.minimum is not None:
+            minimum = max(minimum, self.minimum)
+        if self.maximum is not None:
+            maximum = min(maximum, self.maximum)
+        return minimum, maximum
 
     @classmethod
     def from_json(cls, raw: Mapping[str, Any]) -> FieldDef:
@@ -276,8 +294,8 @@ class PgnDatabase:
 
     def fallback(self, pgn: int) -> PgnDef:
         """Return the catch-all definition of the range a PGN lies in."""
-        below = [item for item in self._fallbacks if item.pgn <= pgn]
-        return below[-1] if below else self._fallbacks[0]
+        position = bisect_right(self._fallbacks, pgn, key=lambda item: item.pgn)
+        return self._fallbacks[max(position - 1, 0)]
 
     def identify(self, pgn: int, data: bytes) -> PgnDef:
         """Return the variant which fits the data."""

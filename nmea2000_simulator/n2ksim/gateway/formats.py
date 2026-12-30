@@ -153,8 +153,10 @@ class WireFormat(ABC):
         """Return a decoder for one client."""
 
 
-def _moment(message: Message) -> datetime:
-    return datetime.fromtimestamp(message.timestamp, UTC)
+def _clock(event: BusEvent) -> str:
+    """Return the time of day, such as 16:29:27.082."""
+    moment = datetime.fromtimestamp(event.timestamp, UTC)
+    return moment.time().isoformat("milliseconds")
 
 
 class YachtDevicesRaw(WireFormat):
@@ -166,12 +168,11 @@ class YachtDevicesRaw(WireFormat):
 
     @override
     def encode(self, event: BusEvent, *, echo: bool = False) -> bytes:
-        time = _moment(event.message).strftime("%H:%M:%S.%f")[:-3]
-        direction = "T" if echo else "R"
+        # All frames of a message have the same identifier.
+        can_id = event.frames[0].can_id.to_int()
+        start = f"{_clock(event)} {'T' if echo else 'R'} {can_id:08X} "
         return "".join(
-            f"{time} {direction} {frame.can_id.to_int():08X} "
-            f"{frame.data.hex(' ').upper()}\r\n"
-            for frame in event.frames
+            f"{start}{frame.data.hex(' ').upper()}\r\n" for frame in event.frames
         ).encode("ascii")
 
     @override
@@ -187,7 +188,7 @@ class ActisenseAscii(WireFormat):
     @override
     def encode(self, event: BusEvent, *, echo: bool = False) -> bytes:
         message = event.message
-        time = _moment(message).strftime("%H%M%S.%f")[:-3]
+        time = _clock(event).replace(":", "")
         target = message.destination if is_addressed(message.pgn) else 0xFF
         return (
             f"A{time} {message.source:02X}{target:02X}{message.priority:X} "

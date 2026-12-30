@@ -55,9 +55,9 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 | Onderdeel | Stand op 2026-12-30 |
 | --- | --- |
 | Versie | 0.2.0 |
-| Tests | 230 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Tests | 235 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
-| Belasting | gemeten op een Mac: 3 tot 5% van een processorkern met drie clients, 28% als twee clients de app overspoelen; **nog niet gemeten** op een apparaat met Home Assistant |
+| Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; **nog niet gemeten** op een apparaat met Home Assistant |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; **nog niet getest** op een apparaat met Home Assistant |
 | Echte Signal K en Home Assistant | **nog niet getest** |
 | PGN's van de voorbeeldboot | uit de documentatie van de fabrikanten; een deel van de intervallen is een **aanname** |

@@ -150,9 +150,14 @@ class NetworkManager:
 
     def announce(self) -> None:
         """Claim the addresses of all devices."""
+        if not all(device.online for device in self._registry):
+            # Forget who had an address before, and try again.
+            self._claimed_by_others.clear()
         for device in self._registry:
             if device.online:
                 self._send_claim(device)
+            else:
+                self._move(device)
 
     def beat(self) -> None:
         """Send the heartbeat of every device."""
@@ -263,6 +268,7 @@ class NetworkManager:
         else:
             _LOGGER.info("%s moves to address %d", device.model, free)
             device.address = free
+            device.online = True
         self._send_claim(device)
 
     def _claim_data(self, device: Device) -> bytes:

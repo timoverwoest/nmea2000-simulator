@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import heapq
 import math
 import time
@@ -43,6 +43,8 @@ class BusEvent:
     origin: str
     # How long it took from the offer until the last frame had passed.
     delay: float = 0
+    # The time of day at which the last frame had passed.
+    timestamp: float = field(default_factory=time.time)
 
     @property
     def received(self) -> bool:

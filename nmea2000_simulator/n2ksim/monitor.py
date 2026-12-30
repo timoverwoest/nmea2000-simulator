@@ -18,7 +18,7 @@ _HISTORY = 1000
 _MAX_STREAMS = 2000
 _WINDOW_SECONDS = 5
 
-type StreamKey = tuple[bool, str, int]
+type StreamKey = tuple[bool, int, str, int]
 
 
 @dataclass(slots=True)
@@ -72,7 +72,7 @@ class Monitor:
         self.totals["received" if event.received else "sent"] += 1
         self._count(event)
 
-        key = (event.received, definition.key + str(message.pgn), message.source)
+        key = (event.received, message.pgn, definition.id, message.source)
         stream = self._streams.get(key)
         if stream is None:
             stream = Stream(
@@ -159,17 +159,20 @@ class Monitor:
             "fields": self._fields(stream.definition, message),
         }
 
-    def history(self, after: int, limit: int = 200) -> list[dict[str, Any]]:
-        """Return the newest messages which came after an earlier one."""
+    def history(self, after: int) -> list[dict[str, Any]]:
+        """Return the messages which came after an earlier one, the oldest first."""
+        if after > self._next_id:
+            # The page was open before a restart: the numbers have started again.
+            after = 0
         found = []
         for number, event, definition in reversed(self._history):
-            if number <= after or len(found) == limit:
+            if number <= after:
                 break
             message = event.message
             found.append(
                 {
                     "id": number,
-                    "time": message.timestamp,
+                    "time": event.timestamp,
                     "pgn": message.pgn,
                     "name": definition.description,
                     "source": message.source,

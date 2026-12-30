@@ -84,7 +84,7 @@ class Nmea0183(WireFormat):
             values = self._codec.decode(definition, message.data)
         except CodecError:
             return b""
-        self._now = message.timestamp
+        self._now = event.timestamp
         return b"".join(
             sentence(body) for body in handler(values) if self._is_due(body)
         )

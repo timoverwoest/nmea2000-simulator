@@ -4,6 +4,8 @@ import { getLanguage, number, t } from "./i18n.js";
 import { showValue } from "./send.js";
 
 const MAX_LOG_ROWS = 300;
+// As many messages as the server remembers.
+const MAX_HISTORY = 1000;
 
 const openStream = async (id) => {
   const stream = await attempt(() => request("GET", `streams/${id}`));
@@ -50,7 +52,9 @@ export const createReceive = () => {
   const rows = new Map();
   let mode = "latest";
   let frozen = false;
-  let last = 0;
+  // What the server sent, so that a filter also works on a frozen view.
+  let streams = [];
+  let history = [];
   let timer = null;
   let busy = false;
 
@@ -128,8 +132,8 @@ export const createReceive = () => {
     return { element, cells };
   };
 
-  const showLatest = (items) => {
-    const shown = items
+  const showLatest = () => {
+    const shown = streams
       .filter(matches)
       .sort((a, b) => a.pgn - b.pgn || a.source - b.source || a.id - b.id);
     const ids = new Set(shown.map((item) => item.id));
@@ -160,44 +164,50 @@ export const createReceive = () => {
     empty.hidden = shown.length > 0;
   };
 
-  const showLog = (items) => {
-    for (const item of items) {
-      last = Math.max(last, item.id);
-      if (matches(item)) {
-        log.prepend(
-          h(
-            "tr",
-            {},
-            h(
-              "td",
-              { className: "number" },
-              new Date(item.time * 1000).toLocaleTimeString(getLanguage(), {
-                hour: "2-digit",
-                minute: "2-digit",
-                second: "2-digit",
-                fractionalSecondDigits: 3,
-              })
-            ),
-            h("td", { className: "number" }, String(item.pgn)),
-            h("td", {}, item.name),
-            h("td", { className: "number" }, String(item.source)),
-            h("td", { className: "number" }, String(item.destination)),
-            h("td", {}, direction(item)),
-            h("td", { className: "bytes" }, item.data)
-          )
-        );
-      }
-    }
+  const createLogRow = (item) =>
+    h(
+      "tr",
+      {},
+      h(
+        "td",
+        { className: "number" },
+        new Date(item.time * 1000).toLocaleTimeString(getLanguage(), {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          fractionalSecondDigits: 3,
+        })
+      ),
+      h("td", { className: "number" }, String(item.pgn)),
+      h("td", {}, item.name),
+      h("td", { className: "number" }, String(item.source)),
+      h("td", { className: "number" }, String(item.destination)),
+      h("td", {}, direction(item)),
+      h("td", { className: "bytes" }, item.data)
+    );
+
+  const addToLog = (items) => {
+    const shown = items.filter(matches).slice(-MAX_LOG_ROWS).reverse();
+    log.prepend(...shown.map(createLogRow));
     while (log.children.length > MAX_LOG_ROWS) log.lastElementChild.remove();
     empty.hidden = log.children.length > 0;
   };
 
   const refresh = async () => {
-    if (frozen || busy) return;
+    // A view which was still empty is filled once, also when frozen.
+    const filled = (mode === "latest" ? streams : history).length > 0;
+    if (busy || (frozen && filled)) return;
     busy = true;
     try {
-      if (mode === "latest") showLatest(await request("GET", "streams"));
-      else showLog(await request("GET", `history?after=${last}`));
+      if (mode === "latest") {
+        streams = await request("GET", "streams");
+        if (mode === "latest") showLatest();
+      } else {
+        const last = history.at(-1)?.id ?? 0;
+        const fresh = await request("GET", `history?after=${last}`);
+        history = [...history, ...fresh].slice(-MAX_HISTORY);
+        if (mode === "log") addToLog(fresh);
+      }
     } catch {
       // The status line already tells that the connection is lost.
     } finally {
@@ -205,19 +215,19 @@ export const createReceive = () => {
     }
   };
 
-  const restart = () => {
-    last = 0;
-    log.replaceChildren();
+  const render = () => {
     latestTable.hidden = mode !== "latest";
     logTable.hidden = mode === "latest";
-    refresh();
+    log.replaceChildren();
+    if (mode === "latest") showLatest();
+    else addToLog(history);
   };
 
   const search = h("input", {
     type: "search",
     oninput: () => {
       filter.search = search.value;
-      restart();
+      render();
     },
   });
   const freeze = h(
@@ -253,7 +263,7 @@ export const createReceive = () => {
             filter.direction,
             (value) => {
               filter.direction = value;
-              restart();
+              render();
             }
           )
         ),
@@ -267,7 +277,8 @@ export const createReceive = () => {
             mode,
             (value) => {
               mode = value;
-              restart();
+              render();
+              refresh();
             }
           )
         ),
@@ -280,7 +291,10 @@ export const createReceive = () => {
             className: "button",
             onclick: async () => {
               await attempt(() => request("DELETE", "streams"));
-              restart();
+              streams = [];
+              history = [];
+              render();
+              refresh();
             },
           },
           t("clear")

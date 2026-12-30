@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Callable
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 import logging
 from pathlib import Path
@@ -96,6 +97,10 @@ class Application:
         self._announcement = None
         self.simulator.network.announce()
 
+    def _cancel_announcement(self) -> None:
+        if self._announcement is not None:
+            self._announcement.cancel()
+
     def _stop_traffic(self) -> None:
         self.simulator.control({"sending": False, "receiving": False})
         self.store.schedule()
@@ -111,7 +116,12 @@ class Application:
         state = await self.store.load()
         self.simulator.import_state(state)
         self.gateway.import_state(state.get("gateway"))
-        try:
+        async with AsyncExitStack() as cleanup:
+            # In reverse order, and each step also when another one fails.
+            cleanup.push_async_callback(self.store.close)
+            cleanup.callback(self._cancel_announcement)
+            cleanup.push_async_callback(self.gateway.stop)
+            cleanup.push_async_callback(self.web.stop)
             await self.gateway.start()
             await self.web.start(self._host, self.ports.web)
             _LOGGER.info(
@@ -124,9 +134,3 @@ class Application:
             async with asyncio.TaskGroup() as tasks:
                 tasks.create_task(self.watchdog.run())
                 tasks.create_task(self.simulator.run())
-        finally:
-            if self._announcement is not None:
-                self._announcement.cancel()
-            await self.web.stop()
-            await self.gateway.stop()
-            await self.store.close()
