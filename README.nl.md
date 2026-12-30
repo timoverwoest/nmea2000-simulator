@@ -57,9 +57,11 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 | Versie | 0.2.0 |
 | Tests | 241 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
-| Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; **nog niet gemeten** op een apparaat met Home Assistant |
-| Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; **nog niet getest** op een apparaat met Home Assistant |
-| Echte Signal K en Home Assistant | **nog niet getest** |
+| Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |
+| Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; versie 0.2.0 draait op een Intel NUC met Home Assistant; **nog niet getest** op aarch64 |
+| Echte Signal K | werkt in beide richtingen over RAW op TCP-poort 1457; van Signal K is alleen de eigen heartbeat bekeken |
+| App op iOS | werkt |
+| Home Assistant als client | **nog niet getest** |
 | PGN's van de voorbeeldboot | uit de documentatie van de fabrikanten; een deel van de intervallen is een **aanname** |
 
 ## Documentatie
