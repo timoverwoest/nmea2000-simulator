@@ -11,7 +11,14 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 import math
 import random
+from typing import TYPE_CHECKING
 
+from .polar import Polar
+
+if TYPE_CHECKING:
+    from .traffic import Traffic
+
+NAUTICAL_MILE = 1852
 KNOT = 1852 / 3600
 METERS_PER_DEGREE = 60 * 1852
 FULL_CIRCLE = 2 * math.pi
@@ -21,6 +28,15 @@ _CRUISE_RPM = 2200
 _IDLE_RPM = 750
 _FUEL_CAPACITY_L = 200
 _BATTERY_CAPACITY_AH = 400
+_GRAVITY = 9.81
+_START = (54.0, 8.0)
+# The destination, seen from the start: about five nautical miles away.
+_LEG = (0.06, 0.08)
+_CURRENT = (math.radians(20), 0.15)
+_GUSTINESS = 0.12
+_MAX_GUSTINESS = 0.35
+# Waves shorter than this only shake the boat a little.
+_LONG_WAVE = 30
 
 
 class Scenario(StrEnum):
@@ -47,6 +63,40 @@ class Target:
     course: float
     speed: float
     class_b: bool = False
+    # What only real vessels tell; None is unknown.
+    heading: float | None = None
+    rate_of_turn: float | None = 0
+    nav_status: int = 0
+    accurate: bool = True
+    # The second of the position; without one it is the present time.
+    second: int | None = None
+    bow: float | None = None
+    starboard: float | None = None
+    imo: int = 0
+    destination: str = "SIM HARBOR"
+    draft: float | None = 3.2
+    # Days since 1970 and seconds; None is unknown.
+    arrival: tuple[int, int] | None = None
+    real: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Conditions:
+    """The real weather and sea; None is unknown."""
+
+    wind_speed: float | None = None
+    wind_direction: float | None = None
+    wind_gust: float | None = None
+    air_temperature: float | None = None
+    pressure: float | None = None
+    humidity: float | None = None
+    wave_height: float | None = None
+    wave_period: float | None = None
+    # Where the waves come from, and where the current goes to.
+    wave_direction: float | None = None
+    water_temperature: float | None = None
+    current_set: float | None = None
+    current_drift: float | None = None
 
 
 def _targets() -> list[Target]:
@@ -75,9 +125,24 @@ class World:
     true_wind_direction: float = math.radians(330)
     base_depth: float = 4.5
 
+    # How well the yacht is sailed: part of the speed in the polar diagram, and how
+    # far that wanders up and down.
+    performance: float = 1
+    performance_variation: float = 0
+    polar: Polar | None = None
+
+    # Whether the user wants live data, and that data itself: it replaces the wishes
+    # above and the simulated vessels.
+    real_surroundings: bool = True
+    real_ais: bool = True
+    traffic: Traffic | None = None
+    conditions: Conditions = Conditions()
+    sounding: float | None = None
+
     # Position on open water: the German Bight.
-    latitude: float = 54.0
-    longitude: float = 8.0
+    start: tuple[float, float] = _START
+    latitude: float = _START[0]
+    longitude: float = _START[1]
 
     time: float = 0
     heading: float = math.radians(60)
@@ -90,8 +155,8 @@ class World:
     wind_speed: float = 14 * KNOT
     wind_direction: float = math.radians(330)
     depth: float = 4.5
-    current_set: float = math.radians(20)
-    current_drift: float = 0.15
+    current_set: float = _CURRENT[0]
+    current_drift: float = _CURRENT[1]
     variation: float = math.radians(2.5)
     deviation: float = math.radians(0.8)
     engine_rpm: float = 0
@@ -113,6 +178,10 @@ class World:
     targets: list[Target] = field(default_factory=_targets)
     _random: random.Random = field(init=False, repr=False)
     _gust: float = field(default=0, init=False, repr=False)
+    _form: float = field(default=0, init=False, repr=False)
+    _form_goal: float = field(default=0, init=False, repr=False)
+    _form_until: float = field(default=0, init=False, repr=False)
+    _wave_phase: float = field(default=0, init=False, repr=False)
 
     def __post_init__(self) -> None:
         """Seed the noise, so that a run can be repeated."""
@@ -170,6 +239,24 @@ class World:
         return wrap(self.wind_direction - self.heading)
 
     @property
+    def waypoint(self) -> tuple[float, float]:
+        """Return the destination."""
+        return self.start[0] + _LEG[0], self.start[1] + _LEG[1]
+
+    @property
+    def performance_now(self) -> float:
+        """Return the part of the polar speed which the yacht reaches now."""
+        return max(0.0, self.performance + self.performance_variation * self._form)
+
+    @property
+    def polar_speed(self) -> float:
+        """Return the speed which the polar diagram promises in this wind."""
+        if self.polar is None:
+            return sailing_speed(self.wind_speed, self.true_wind_angle)
+        knots = self.wind_speed / KNOT
+        return self.polar.speed(knots, math.degrees(self.true_wind_angle)) * KNOT
+
+    @property
     def battery_voltage(self) -> float:
         """Return the voltage of the house battery."""
         resting = 11.8 + 1.0 * self.battery_charge / 100
@@ -182,16 +269,33 @@ class World:
 
     # -- Movement ---------------------------------------------------------
 
+    def place(self, latitude: float, longitude: float) -> None:
+        """Start again somewhere else; the simulated vessels come along."""
+        north, east = latitude - self.latitude, longitude - self.longitude
+        for target in self.targets:
+            target.latitude = clamp(target.latitude + north, -85, 85)
+            target.longitude = (target.longitude + east + 180) % 360 - 180
+        self.start = self.latitude, self.longitude = latitude, longitude
+        self.traffic = None
+        self.forget_surroundings()
+
+    def forget_surroundings(self) -> None:
+        """Return to the wishes of the user."""
+        self.conditions = Conditions()
+        self.sounding = None
+
     def step(self, seconds: float) -> None:
         """Move the boat forward in time."""
         self.time += seconds
         self._step_wind(seconds)
         self._step_steering(seconds)
+        self._step_form(seconds)
         self._step_speed(seconds)
+        self._step_motion(seconds)
         self._step_position(seconds)
         self._step_engine(seconds)
         self._step_supplies(seconds)
-        self._step_surroundings()
+        self._step_surroundings(seconds)
 
     def noise(self, amplitude: float) -> float:
         """Return a random deviation, as every sensor has."""
@@ -200,9 +304,16 @@ class World:
     def _step_wind(self, seconds: float) -> None:
         self._gust += self.noise(0.6) * math.sqrt(seconds)
         self._gust *= math.exp(-seconds / 8)
-        self.wind_speed = max(0.0, self.true_wind_speed * (1 + 0.12 * self._gust))
+        real = self.conditions
+        speed = _known(real.wind_speed, self.true_wind_speed)
+        gustiness = _GUSTINESS
+        if real.wind_gust is not None and speed > 1:
+            # The strongest gust is about twice the usual deviation.
+            gustiness = clamp((real.wind_gust / speed - 1) / 2, 0, _MAX_GUSTINESS)
+        self.wind_speed = max(0.0, speed * (1 + gustiness * self._gust))
         self.wind_direction = wrap(
-            self.true_wind_direction + math.radians(6) * math.sin(self.time / 47)
+            _known(real.wind_direction, self.true_wind_direction)
+            + math.radians(6) * math.sin(self.time / 47)
         )
 
     def _step_steering(self, seconds: float) -> None:
@@ -222,21 +333,58 @@ class World:
         self.rate_of_turn += (wanted_rate - self.rate_of_turn) * blend
         self.heading = wrap(self.heading + self.rate_of_turn * seconds)
 
+    def _step_form(self, seconds: float) -> None:
+        """Let the performance wander, always within its limits."""
+        if self.time >= self._form_until:
+            self._form_goal = self.noise(1)
+            self._form_until = self.time + self._random.uniform(10, 40)
+        self._form += (self._form_goal - self._form) * (1 - math.exp(-seconds / 8))
+
     def _step_speed(self, seconds: float) -> None:
         wanted = 0.0
         if self.scenario is Scenario.MOTORING:
             wanted = 6.2 * KNOT * self.engine_rpm / _CRUISE_RPM
         elif self.scenario is Scenario.SAILING:
-            wanted = sailing_speed(self.wind_speed, self.true_wind_angle)
+            wanted = self.polar_speed * self.performance_now
         self.speed_water += (wanted - self.speed_water) * (1 - math.exp(-seconds / 12))
-        waves = 0.2 if self.scenario is Scenario.MOORED else 1.0
+
+    def _step_motion(self, seconds: float) -> None:
+        shelter = 0.2 if self.scenario is Scenario.MOORED else 1.0
         heel = 0.0
         if self.scenario is Scenario.SAILING:
             heel = -math.radians(1.6) * self.wind_speed * math.sin(self.true_wind_angle)
-        self.roll = clamp(heel, -0.45, 0.45)
-        self.roll += waves * math.radians(2.5) * math.sin(self.time * 1.3)
-        self.pitch = waves * math.radians(1.8) * math.sin(self.time * 1.7 + 0.4)
-        self.heave = waves * 0.18 * math.sin(self.time * 1.1)
+        roll, self.pitch, self.heave = self._in_waves(seconds, shelter)
+        self.roll = clamp(heel, -0.45, 0.45) + roll
+
+    def _in_waves(self, seconds: float, shelter: float) -> tuple[float, float, float]:
+        """Return how the waves roll, pitch and lift the boat."""
+        real = self.conditions
+        if (
+            real.wave_height is None
+            or real.wave_direction is None
+            or not real.wave_period
+        ):
+            return (
+                shelter * math.radians(2.5) * math.sin(self.time * 1.3),
+                shelter * math.radians(1.8) * math.sin(self.time * 1.7 + 0.4),
+                shelter * 0.18 * math.sin(self.time * 1.1),
+            )
+        # Deep water: a longer wave is less steep, and head seas come in faster.
+        frequency = FULL_CIRCLE / real.wave_period
+        number = frequency**2 / _GRAVITY
+        ahead = math.cos(real.wave_direction - self.heading)
+        aside = math.sin(real.wave_direction - self.heading)
+        meeting = abs(frequency + number * self.speed_water * ahead)
+        self._wave_phase = wrap(self._wave_phase + max(meeting, 0.2) * seconds)
+        # The height is that of the highest third; the usual wave is smaller.
+        amplitude = shelter * 0.32 * real.wave_height
+        response = min(1.0, FULL_CIRCLE / number / _LONG_WAVE)
+        slope = number * amplitude * response
+        return (
+            clamp(1.5 * slope * aside, -0.35, 0.35) * math.sin(self._wave_phase),
+            clamp(slope * ahead, -0.25, 0.25) * math.sin(self._wave_phase + 0.4),
+            amplitude * response * math.cos(self._wave_phase),
+        )
 
     def _step_position(self, seconds: float) -> None:
         north, east = self.ground_velocity
@@ -299,17 +447,34 @@ class World:
             100,
         )
 
-    def _step_surroundings(self) -> None:
-        self.depth = max(
-            1.0,
-            self.base_depth
-            + 0.8 * math.sin(self.trip_distance / 420)
-            + 0.3 * math.sin(self.trip_distance / 95),
+    def _step_surroundings(self, seconds: float) -> None:
+        small = 0.3 * math.sin(self.trip_distance / 95)
+        if self.sounding is None:
+            large = 0.8 * math.sin(self.trip_distance / 420)
+            self.depth = max(1.0, self.base_depth + large + small)
+        else:
+            # The bottom slopes from one sounding to the next.
+            goal = max(0.5, self.sounding + small)
+            self.depth += (goal - self.depth) * (1 - math.exp(-seconds / 15))
+        real = self.conditions
+        self.pressure = _known(
+            real.pressure, 101_700 + 350 * math.sin(self.time / 5400)
         )
-        self.pressure = 101_700 + 350 * math.sin(self.time / 5400)
-        self.air_temperature = ZERO_CELSIUS + 19 + 1.5 * math.sin(self.time / 3600)
-        self.water_temperature = ZERO_CELSIUS + 16.5 + 0.3 * math.sin(self.time / 2700)
-        self.humidity = 68 + 6 * math.sin(self.time / 4100)
+        self.air_temperature = _known(
+            real.air_temperature,
+            ZERO_CELSIUS + 19 + 1.5 * math.sin(self.time / 3600),
+        )
+        self.water_temperature = _known(
+            real.water_temperature,
+            ZERO_CELSIUS + 16.5 + 0.3 * math.sin(self.time / 2700),
+        )
+        self.humidity = _known(real.humidity, 68 + 6 * math.sin(self.time / 4100))
+        self.current_set = _known(real.current_set, _CURRENT[0])
+        self.current_drift = _known(real.current_drift, _CURRENT[1])
+
+
+def _known(real: float | None, simulated: float) -> float:
+    return simulated if real is None else real
 
 
 def clamp(value: float, low: float, high: float) -> float:

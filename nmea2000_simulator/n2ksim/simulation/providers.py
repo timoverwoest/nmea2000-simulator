@@ -30,8 +30,6 @@ type Provider = Callable[[World], list[Values]]
 
 TRUE, MAGNETIC = 0, 1
 _WIND_APPARENT, _WIND_TRUE_NORTH, _WIND_TRUE_BOAT = 2, 0, 3
-_WAYPOINT = (54.06, 8.08)
-_START = (54.0, 8.0)
 _SATELLITES = 9
 _NAV_STATUS = {
     Scenario.MOTORING: 0,
@@ -337,8 +335,8 @@ def _cog_sog(world: World) -> list[Values]:
 def _navigation(world: World) -> list[Values]:
     date, time = utc_date_time()
     here = (world.latitude, world.longitude)
-    remaining = distance(*here, *_WAYPOINT)
-    direction = bearing(*here, *_WAYPOINT)
+    remaining = distance(*here, *world.waypoint)
+    direction = bearing(*here, *world.waypoint)
     closing = world.speed_ground * math.cos(angle_between(world.course, direction))
     eta = time + (remaining / closing if closing > 0.2 * KNOT else 0)
     return [
@@ -351,12 +349,14 @@ def _navigation(world: World) -> list[Values]:
             "calculationType": 0,
             "etaTime": eta % 86400,
             "etaDate": date + int(eta // 86400),
-            "bearingOriginToDestinationWaypoint": bearing(*_START, *_WAYPOINT),
+            "bearingOriginToDestinationWaypoint": bearing(
+                *world.start, *world.waypoint
+            ),
             "bearingPositionToDestinationWaypoint": direction,
             "originWaypointNumber": 1,
             "destinationWaypointNumber": 2,
-            "destinationLatitude": _WAYPOINT[0],
-            "destinationLongitude": _WAYPOINT[1],
+            "destinationLatitude": world.waypoint[0],
+            "destinationLongitude": world.waypoint[1],
             "waypointClosingVelocity": closing,
         }
     ]
@@ -365,11 +365,13 @@ def _navigation(world: World) -> list[Values]:
 def cross_track_error(world: World) -> float:
     """Return the distance from the line between the waypoints."""
     here = (world.latitude, world.longitude)
-    turn = angle_between(bearing(*_START, *_WAYPOINT), bearing(*_START, *here))
-    return distance(*_START, *here) * math.sin(turn)
+    turn = angle_between(
+        bearing(*world.start, *world.waypoint), bearing(*world.start, *here)
+    )
+    return distance(*world.start, *here) * math.sin(turn)
 
 
-def _route(_world: World) -> list[Values]:
+def _route(world: World) -> list[Values]:
     return [
         {
             "startRps": 0,
@@ -381,14 +383,14 @@ def _route(_world: World) -> list[Values]:
                 {
                     "wpId": 1,
                     "wpName": "START",
-                    "wpLatitude": _START[0],
-                    "wpLongitude": _START[1],
+                    "wpLatitude": world.start[0],
+                    "wpLongitude": world.start[1],
                 },
                 {
                     "wpId": 2,
                     "wpName": "FINISH",
-                    "wpLatitude": _WAYPOINT[0],
-                    "wpLongitude": _WAYPOINT[1],
+                    "wpLatitude": world.waypoint[0],
+                    "wpLongitude": world.waypoint[1],
                 },
             ],
         }
@@ -482,28 +484,19 @@ def _position_report(target: Target, message: int) -> Values:
         "userId": target.mmsi,
         "longitude": target.longitude,
         "latitude": target.latitude,
-        "positionAccuracy": 1,
+        "positionAccuracy": int(target.accurate),
         "raim": 0,
-        "timeStamp": int(utc_date_time()[1] % 60),
+        "timeStamp": int(utc_date_time()[1] % 60)
+        if target.second is None
+        else target.second,
         "cog": target.course,
         "sog": target.speed,
         "aisTransceiverInformation": 0,
-        "heading": target.course,
-        "trueHeading": target.course,
-        "rateOfTurn": 0,
-        "navStatus": 0,
+        "heading": target.heading if target.real else target.course,
+        "trueHeading": target.heading if target.real else target.course,
+        "rateOfTurn": target.rate_of_turn,
+        "navStatus": target.nav_status,
     }
-
-
-def _ais_positions(message: int, *, class_b: bool) -> Provider:
-    def provide(world: World) -> list[Values]:
-        return [
-            _position_report(target, message)
-            for target in world.targets
-            if target.class_b is class_b
-        ]
-
-    return provide
 
 
 def _static(target: Target, message: int) -> Values:
@@ -516,43 +509,50 @@ def _static(target: Target, message: int) -> Values:
         "typeOfShip": target.ship_type,
         "length": target.length,
         "beam": target.beam,
-        "positionReferenceFromStarboard": target.beam / 2,
-        "positionReferenceFromBow": target.length / 3,
+        "positionReferenceFromStarboard": target.starboard
+        if target.real or target.beam is None
+        else target.beam / 2,
+        "positionReferenceFromBow": target.bow
+        if target.real or target.length is None
+        else target.length / 3,
         "aisTransceiverInformation": 0,
     }
 
 
-def _ais_static_a(world: World) -> list[Values]:
-    date, _ = utc_date_time()
-    return [
-        _static(target, 5)
-        | {
-            "imoNumber": 0,
-            "etaDate": date + 1,
-            "etaTime": 43200,
-            "draft": 3.2,
-            "destination": "SIM HARBOR",
-            "gnssType": 1,
-        }
-        for target in world.targets
-        if not target.class_b
-    ]
+def _voyage(target: Target) -> Values:
+    if target.real:
+        date, time = target.arrival or (None, None)
+    else:
+        date, time = utc_date_time()[0] + 1, 43200
+    return _static(target, 5) | {
+        "imoNumber": target.imo,
+        "etaDate": date,
+        "etaTime": time,
+        "draft": target.draft,
+        "destination": target.destination,
+        "gnssType": 1,
+    }
 
 
-def _ais_static_b(world: World) -> list[Values]:
-    return [
-        _static(target, 24) | {"vendorId": "SIM", "mothershipUserId": None}
-        for target in world.targets
-        if target.class_b
-    ]
+def _static_b(target: Target) -> Values:
+    # The vendor of a real transponder is not passed on.
+    vendor = "" if target.real else "SIM"
+    return _static(target, 24) | {"vendorId": vendor, "mothershipUserId": None}
 
 
-def _ais_extended_b(world: World) -> list[Values]:
-    return [
-        _static(target, 19) | _position_report(target, 19)
-        for target in world.targets
-        if target.class_b
-    ]
+def _extended_b(target: Target) -> Values:
+    return _static(target, 19) | _position_report(target, 19)
+
+
+# What an AIS receiver sends about a single vessel, and whether that is class B.
+AIS_PROVIDERS: Mapping[str, tuple[bool, Callable[[Target], Values]]] = {
+    "aisClassAPositionReport": (False, lambda ship: _position_report(ship, 1)),
+    "aisClassBPositionReport": (True, lambda ship: _position_report(ship, 18)),
+    "aisClassBExtendedPositionReport": (True, _extended_b),
+    "aisClassAStaticAndVoyageRelatedData": (False, _voyage),
+    "aisClassBStaticDataMsg24PartA": (True, _static_b),
+    "aisClassBStaticDataMsg24PartB": (True, _static_b),
+}
 
 
 def _one(values: Callable[[World], Mapping[str, Any]]) -> Provider:
@@ -588,12 +588,6 @@ PROVIDERS: Mapping[str, Provider] = {
     "temperatureExtendedRange": _temperature("temperature"),
     "humidity": _humidity,
     "actualPressure": _pressure,
-    "aisClassAPositionReport": _ais_positions(1, class_b=False),
-    "aisClassBPositionReport": _ais_positions(18, class_b=True),
-    "aisClassBExtendedPositionReport": _ais_extended_b,
-    "aisClassAStaticAndVoyageRelatedData": _ais_static_a,
-    "aisClassBStaticDataMsg24PartA": _ais_static_b,
-    "aisClassBStaticDataMsg24PartB": _ais_static_b,
     "rudder": _one(
         lambda w: {
             "instance": 0,

@@ -12,6 +12,7 @@ import sys
 
 from .application import Application
 from .config import ConfigError, Options
+from .online.source import Addresses
 from .web.server import INGRESS_ADDRESS
 
 _LOGGER = logging.getLogger("n2ksim")
@@ -59,6 +60,9 @@ def main() -> int:
         arguments.data,
         host="127.0.0.1" if arguments.dev else "0.0.0.0",  # noqa: S104 -- see Application
         allowed=local if arguments.dev else frozenset({INGRESS_ADDRESS}),
+        addresses=Addresses(),
+        contact=options.contact,
+        ais_token=options.ais_token,
     )
     try:
         asyncio.run(_run(application))

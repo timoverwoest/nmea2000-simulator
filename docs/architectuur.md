@@ -19,6 +19,7 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 | `protocol/` | CAN-id's, frames, canboat-database, velden coderen en ontleden | de rest |
 | `simulation/` | bootmodel, waarden, apparaten, planning | netwerk en web |
 | `bus.py` | de kabel: snelheid, voorrang, buffers, zenden en ontvangen aan of uit | wat erin staat |
+| `online/` | live weer, zee, diepte en AIS ophalen en omrekenen | bus en gateway |
 | `gateway/` | bytes op de lijn, clients, wachtrijen | het bootmodel |
 | `web/` | HTTP, WebSocket, toegang | de draadformaten |
 
@@ -49,6 +50,13 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   dat te lang te hoog is. Home Assistant kent daar geen instelling voor.
 - **Het debuglogboek staat in het geheugen.** `debug.py` bewaart gebeurtenissen en busverkeer apart, elk met
   een vaste grens. Zo verdringt het verkeer geen fouten en slijt de schijf niet.
+- **Live gegevens staan naast de wensen.** `World.conditions`, `sounding` en `traffic` bevatten wat bekend is;
+  `None` betekent: gebruik de instelling van de gebruiker. Zo gaat er bij een storing niets verloren.
+- **AIS volgt de ontvangst.** `traffic.py` onthoudt schepen en wat er nog door moet. De simulator zendt hooguit
+  twintig schepen per seconde, en wacht als de bus vol is. Een nieuwer bericht vervangt het wachtende.
+- **Eén verbinding voor AIS.** Een Server-Sent Events-stream met een gebied van 55 zeemijl; na 5 zeemijl varen
+  vraagt de app een nieuw gebied. Na een fout wacht ze steeds langer, en minstens zo lang als de dienst vraagt.
+- **Tests gebruiken geen internet.** `tests/test_online.py` bootst de diensten na op de eigen computer.
 - **Na een haperende klok geen inhaalslag.** De planning gaat verder vanaf nu.
 - **Uitrusting als gegevens.** `profiles.py` beschrijft apparaten en hun PGN's; de rest van de
   code kent geen merken.
@@ -65,4 +73,6 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   Content-Security-Policy staat geen code van buiten toe.
 - Tekst uit het netwerk komt als tekst op de pagina, nooit als HTML.
 - De app vraagt geen extra rechten in Home Assistant.
+- Antwoorden van internet zijn invoer: elke waarde heeft grenzen, en wat niet past vervalt.
+- Het contactadres en het token staan niet in de webinterface, de API of het logboek.
 - De gatewaypoorten hebben geen toegangscontrole; dat kennen deze protocollen niet.

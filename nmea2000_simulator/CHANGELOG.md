@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 - 2026-12-30
+
+- **Zeilen met je eigen polar.** Kies in de webinterface een CSV-bestand; de boot zeilt dan volgens die
+  tabel.
+- **Prestatie en variatie.** Stel in welk deel van de polarsnelheid de boot haalt, en hoeveel dat
+  willekeurig op en neer gaat.
+- **Echt weer, zee en diepte.** Wind, golven, stroming, temperatuur, luchtdruk en diepte komen van internet,
+  voor de positie van de gesimuleerde boot. De golven laten de boot rollen, stampen en rijzen.
+- **Echte schepen.** De AIS-ontvanger geeft schepen binnen 50 zeemijl door, van Open Waters AIS. Vul daarvoor
+  eerst een contactadres in bij de configuratie van de app.
+- **Startpositie instelbaar.** De boot begint op de plek die je kiest, ook na een herstart.
+- **Raymarine AIS700 in de voorbeeldboot.** Met AIS en een eigen gps, dus een tweede bron voor de positie.
+- **Let op bij het bijwerken:** echt weer, zee en diepte staan aan. Zolang zenden aan staat, gaat de
+  gesimuleerde positie naar de weer- en dieptedienst. Je zet dit uit bij Positie en live gegevens.
+
 ## 0.2.0 - 2026-12-30
 
 - **Voorbeeldboot met wifi-gateway.** De Yacht Devices YDWG-02 staat er nu als zevende apparaat in.

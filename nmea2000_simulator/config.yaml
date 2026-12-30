@@ -1,6 +1,6 @@
 # https://contributors.home-assistant.io/apps/reference/configuration/
 name: "NMEA 2000 Simulator"
-version: "0.2.0"
+version: "0.3.0"
 slug: "nmea2000_simulator"
 description: "Simulated boat network to test Signal K and Home Assistant"
 arch:
@@ -22,3 +22,5 @@ options:
   log_level: "info"
 schema:
   log_level: "list(debug|info|warning|error)"
+  contact: "str?"
+  ais_token: "password?"

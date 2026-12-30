@@ -9,7 +9,10 @@ of een Home Assistant voor een boot thuis te testen en te ontwikkelen, via wifi.
 - **Samenhangende waarden**: koers, wind, snelheid, helling, positie en diepte komen uit één
   bootmodel, elk PGN op zijn eigen interval.
 - **Twee uitrustingen**: alles, of een voorbeeldboot met bestaande modellen van Airmar, Garmin,
-  B&G en Yacht Devices.
+  B&G, Raymarine en Yacht Devices.
+- **Je eigen polar**: laad een CSV-bestand, en stel in hoe goed de boot gezeild wordt.
+- **Echte omstandigheden**: weer, golven, stroming, diepte en AIS-schepen op de plek van de gesimuleerde
+  boot. Uit te zetten.
 - **Echt netwerkgedrag**: de apparaten claimen een adres en beantwoorden verzoeken.
 - **Een wifi-gateway zoals aan boord**: drie servers zoals die van een Yacht Devices YDWG-02, met
   NMEA 0183 voor apps op telefoon of tablet en RAW voor Signal K en Home Assistant.
@@ -54,13 +57,15 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 
 | Onderdeel | Stand op 2026-12-30 |
 | --- | --- |
-| Versie | 0.2.0 |
-| Tests | 241 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Versie | 0.3.0 |
+| Tests | 295 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; versie 0.2.0 draait op een Intel NUC met Home Assistant; **nog niet getest** op aarch64 |
 | Echte Signal K | werkt in beide richtingen over RAW op TCP-poort 1457; van Signal K is alleen de eigen heartbeat bekeken |
 | App op iOS | werkt |
+| Live weer, golven en diepte | getest met de echte diensten |
+| Live AIS | getest met een opname van 1646 echte berichten; **nog niet getest** met een doorlopende verbinding |
 | Home Assistant als client | **nog niet getest** |
 | PGN's van de voorbeeldboot | uit de documentatie van de fabrikanten; een deel van de intervallen is een **aanname** |
 
@@ -104,5 +109,5 @@ De PGN-database is een ongewijzigde kopie van `canboat.json` van
 [canboat](https://github.com/canboat/canboat), ook onder de Apache License 2.0. Zie
 [LICENSE-canboat.txt](nmea2000_simulator/n2ksim/data/LICENSE-canboat.txt).
 
-Dit project is niet verbonden aan Airmar, B&G, Garmin, Yacht Devices of de National Marine
+Dit project is niet verbonden aan Airmar, B&G, Garmin, Raymarine, Yacht Devices of de National Marine
 Electronics Association. Productnamen dienen alleen om de nagebootste apparaten te beschrijven.

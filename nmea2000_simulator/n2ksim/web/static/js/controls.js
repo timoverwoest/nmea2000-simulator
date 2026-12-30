@@ -1,0 +1,37 @@
+// Controls which change the settings of the boat.
+import { attempt, request } from "./api.js";
+import { field, h, setText } from "./dom.js";
+import { t } from "./i18n.js";
+
+export const control = (changes) =>
+  attempt(() => request("PATCH", "controls", changes));
+
+export const createSlider = ([key, min, max, step, format]) => {
+  const output = h("output", {}, "");
+  // While the user moves the slider, the status must not move it back.
+  let held = 0;
+  const input = h("input", {
+    type: "range",
+    min,
+    max,
+    step,
+    "aria-label": t(key),
+    oninput: () => {
+      held = Date.now() + 1500;
+      setText(output, format(input.valueAsNumber));
+    },
+    onchange: () => control({ [key]: input.valueAsNumber }),
+  });
+  const update = (value, disabled = false) => {
+    input.disabled = disabled;
+    if (Date.now() < held) return;
+    input.valueAsNumber = value;
+    setText(output, format(value));
+  };
+  const element = field(
+    h("span", {}, `${t(key)}: `, output),
+    input,
+    "field wide"
+  );
+  return { key, element, update };
+};

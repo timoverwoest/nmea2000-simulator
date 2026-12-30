@@ -14,6 +14,8 @@ from .bus import Bus
 from .debug import DebugLog
 from .gateway.manager import GatewayManager
 from .monitor import Monitor
+from .online.service import Online
+from .online.source import Addresses
 from .protocol.codec import Codec
 from .protocol.database import PgnDatabase
 from .protocol.transport import Fragmenter
@@ -49,8 +51,11 @@ class Application:
         ports: Ports | None = None,
         host: str = "0.0.0.0",  # noqa: S104 -- the purpose is to serve the network
         allowed: frozenset[str] = frozenset({INGRESS_ADDRESS}),
+        addresses: Addresses | None = None,
+        contact: str = "",
+        ais_token: str = "",
     ) -> None:
-        """Create all parts; nothing runs yet."""
+        """Create all parts; nothing runs yet. Without addresses it stays offline."""
         self.ports = ports or Ports()
         self._host = host
         self.database = PgnDatabase.load()
@@ -65,6 +70,13 @@ class Application:
         self.debug = DebugLog()
         self.bus.subscribe(self.debug.handle_bus)
         self.simulator = Simulator(self.database, codec, self.bus)
+        self.online = Online(
+            self.simulator.world,
+            lambda: self.bus.sending,
+            addresses=addresses,
+            contact=contact,
+            token=ais_token,
+        )
         self.gateway = GatewayManager(
             self.database,
             codec,
@@ -85,6 +97,7 @@ class Application:
             store=self.store,
             watchdog=self.watchdog,
             debug=self.debug,
+            online=self.online,
             allowed=allowed,
         )
 
@@ -176,3 +189,4 @@ class Application:
                 tasks.create_task(self.watchdog.run())
                 tasks.create_task(self.simulator.run())
                 tasks.create_task(self._report())
+                tasks.create_task(self.online.run())

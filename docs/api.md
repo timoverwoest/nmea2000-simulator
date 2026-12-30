@@ -12,7 +12,9 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `GET /api/catalog/{key}` | één PGN met velden en huidige waarden |
 | `PATCH /api/catalog/{key}` | `enabled`, `interval_ms` (50 tot 3600000), `mode`, `overrides` |
 | `POST /api/catalog/{key}/send` | eenmaal zenden; optioneel `{"destination": 255}` |
-| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `scenario`, `target_heading`, `wind_speed`, `wind_direction`, `depth`, `switches` |
+| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `scenario`, `target_heading`, `wind_speed`, `wind_direction`, `depth`, `switches`, `position` (`[breedte, lengte]`), `performance` (10 tot 150), `performance_variation` (0 tot 50), `real_surroundings`, `real_ais` |
+| `PUT /api/polar` | `{"name": "...", "text": "..."}`: de inhoud van het CSV-bestand |
+| `DELETE /api/polar` | weer zonder polar zeilen |
 | `PATCH /api/gateway/servers/{1-3}` | `enabled`, `protocol`, `direction`, `max_clients` (1 tot 10) |
 | `PATCH /api/gateway/udp` | `enabled`, `protocol`, `direction`, `targets` (lijst van `host:poort`) |
 | `POST /api/gateway/reset` | de gateway zoals aan boord |
@@ -44,6 +46,10 @@ van PGN-velden staan in de eenheid van canboat, meestal SI.
 `bus` in de status toont hoe het met de bus gaat: `state` (`calm`, `busy` of `overloaded`), het aantal
 PGN's dat nu waarden mist (`skipping`) en hooguit vijf namen (`examples`). `traffic` bevat ook de langste
 vertraging in milliseconden (`longest_delay_ms`).
+
+`online` in de status toont elke bron van live gegevens: `state` (`off`, `waiting`, `live`, `nothing`, `error`
+of `contact`) en `age` in seconden; bij `ais` ook `ships` en `credits`. `live` zegt of de wind en de diepte nu
+van zo'n bron komen. `polar` beschrijft de polar, of is `null`.
 
 `values` in de streams en de geschiedenis bevat per veld met een waarde: naam, waarde, eenheid en
 betekenis. De webinterface rekent de eenheden om, bijvoorbeeld van radialen naar graden.

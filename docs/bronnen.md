@@ -20,4 +20,19 @@ Gelezen op 2026-12-29.
 | B&G Vulcan 9: PGN's en gps | [installatiehandleiding Vulcan-serie](https://productimageserver.com/literature/installations/89965IN.pdf) (kopie bij een winkel) |
 | Yacht Devices YDWG-02: RAW, servers, PGN's en omzetting naar NMEA 0183 | [handleiding](https://www.yachtd.com/downloads/ydwg02.pdf), firmware 1.71 |
 
+## Live gegevens
+
+Gelezen op 2026-12-30.
+
+| Onderwerp | Bron |
+| --- | --- |
+| Weer, golven en stroming | [Open-Meteo](https://open-meteo.com/en/terms), CC BY 4.0, gratis voor niet-commercieel gebruik |
+| Diepte | [EMODnet Bathymetry](https://emodnet.ec.europa.eu/en/bathymetry), REST-dienst `depth_sample`; de licentie is niet nagelezen |
+| AIS-stream: formaat, limieten en User-Agent | [Open Waters AIS API](https://openwaters.io/api/ais/) en [User-Agent](https://openwaters.io/terms/user-agent/) |
+| Licentie per AIS-bron | [Open Waters, licenses and attribution](https://openwaters.io/ais/faq/license/) |
+| Betekenis van de AIS-velden | [modellen van aisstream](https://github.com/aisstream/ais-message-models) en ITU-R M.1371 |
+| Raymarine AIS700: PGN's | [NMEA 2000 supported PGNs](https://docs.raymarine.com/87326/en-US/latest/NMEA2000SupportedPGNs-1AB0FC62.html), revisie 7 |
+
+aisstream.io stopt op 31 december 2026 en is daarom niet gebruikt.
+
 Wat nog een aanname is, staat bij [de voorbeeldboot](voorbeeldboot.md).

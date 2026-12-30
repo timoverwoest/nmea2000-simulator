@@ -16,6 +16,7 @@ _AIRMAR = 135
 _GARMIN = 229
 _B_AND_G = 381
 _YACHT_DEVICES = 717
+_RAYMARINE = 1851
 
 
 @dataclass(frozen=True, slots=True)
@@ -163,6 +164,8 @@ EXAMPLE_BOAT = Profile(
             "display", "SIM Garmin GMI 20", 55, 120, 130, _GARMIN, heartbeat=False
         ),
         DeviceSpec("plotter", "SIM B&G Vulcan 9", 56, 120, 130, _B_AND_G),
+        # An AIS transceiver of class B, with a GPS of its own.
+        DeviceSpec("ais", "SIM Raymarine AIS700", 58, 70, 140, _RAYMARINE),
         # The gateway is a device as well. Its manual lists no heartbeat.
         DeviceSpec(
             "gateway", "SIM YDWG-02", 57, 25, 130, _YACHT_DEVICES, heartbeat=False
@@ -184,6 +187,12 @@ EXAMPLE_BOAT = Profile(
             "gnssDops",
             "gnssSatsInView",
             "windData",
+            "aisClassAPositionReport",
+            "aisClassBPositionReport",
+            "aisClassBExtendedPositionReport",
+            "aisClassAStaticAndVoyageRelatedData",
+            "aisClassBStaticDataMsg24PartA",
+            "aisClassBStaticDataMsg24PartB",
             "environmentalParametersObsolete",
             "environmentalParameters",
             "temperature",
@@ -197,11 +206,19 @@ EXAMPLE_BOAT = Profile(
         **dict.fromkeys((127245, 127250, 127251), "autopilot"),
         130306: "wind",
     },
+    by_category={Category.AIS: "ais"},
     # The plotter sends the rest: the position of its internal GPS and, once switched
     # on, the magnetic variation and the route (127258, 129283 to 129285).
     fallback="plotter",
-    # Both the DST810 and the autopilot measure heel and trim.
-    also={"attitude": "autopilot"},
+    # Both the DST810 and the autopilot measure heel and trim, and both the plotter
+    # and the AIS transceiver have a GPS.
+    also={
+        "attitude": "autopilot",
+        "systemTime": "ais",
+        "positionRapidUpdate": "ais",
+        "cogSogRapidUpdate": "ais",
+        "gnssPositionData": "ais",
+    },
     only={
         "windData": ("reference", frozenset({2})),
         "environmentalParameters": ("temperatureSource", frozenset({0})),

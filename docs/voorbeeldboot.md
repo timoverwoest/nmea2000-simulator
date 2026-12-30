@@ -12,6 +12,7 @@ na. Ze staan in `EXAMPLE_BOAT` in `nmea2000_simulator/n2ksim/simulation/profiles
 | Garmin GMI 20-display | SIM Garmin GMI 20 | 55 | alleen netwerkbeheer |
 | B&G Vulcan 9-plotter met ingebouwde gps, zonder transducer | SIM B&G Vulcan 9 | 56 | 126992, 129025, 129026, 129029, 129539, 129540 |
 | Yacht Devices YDWG-02, de wifi-gateway | SIM YDWG-02 | 57 | alleen netwerkbeheer |
+| Raymarine AIS700 (E70476), AIS klasse B met eigen gps | SIM Raymarine AIS700 | 58 | 126992, 129025, 129026, 129029, 129038, 129039, 129040, 129794, 129809, 129810 |
 
 Alle apparaten claimen een adres (60928) en zenden een heartbeat (126993), behalve de GMI 20, de
 Reactor 40, de GHC 20 en de YDWG-02: hun documentatie noemt geen heartbeat. Ze gebruiken
@@ -120,16 +121,29 @@ Volgens de handleiding (firmware 1.71, maart 2024):
 De simulator maakt alleen de gangbare zinnen en neemt geen NMEA 0183 aan. Zie
 [DOCS.md](../nmea2000_simulator/DOCS.md).
 
+## De Raymarine AIS700
+
+Volgens de documentatie van Raymarine (revisie 7) zendt hij de positie en gegevens van andere schepen, en
+de tijd, positie, koers en snelheid van zijn eigen gps. Aan boord zijn er dus twee bronnen voor de positie:
+de Vulcan en de AIS700. Een server moet daaruit kiezen; dat kun je hiermee testen.
+
+De schepen zijn echt als live AIS aan staat, en anders verzonnen. Hij kan ook bakens (129041), walstations
+(129793), reddingsvliegtuigen (129798) en berichten (129795 tot en met 129797, 129801 en 129802) doorgeven. De
+simulator doet dat standaard niet.
+
 ## Wat zeker is en wat niet
 
 - **Bevestigd:** de PGN's van de DST810 en drie van de intervallen, uit het gegevensblad.
 - **Bevestigd:** de PGN's van de GMI 20, de GND 10, de Reactor 40, de GHC 20, de Vulcan 9 en de
   YDWG-02, uit de handleidingen.
+- **Bevestigd:** de PGN's van de AIS700, uit de documentatie van Raymarine.
+- **Aanname:** hoe vaak de AIS700 zijn eigen gps zendt, en dat 126992 daarbij hoort te staan; de intervallen
+  volgen canboat.
 - **Bevestigd:** volgens Garmin komt schijnbare wind (130306) van de windmeter, en leiden
   ontvangers ware wind af uit wind en snelheid. Zie [bronnen](bronnen.md).
 - **Aanname:** de intervallen van alle Garmin-apparaten; die volgen canboat.
 - **Aanname:** er zit niets op de NMEA 0183-aansluiting van de GHC 20.
-- **Keuze:** de DST810 is de enige dieptebron en de Vulcan de enige gps.
+- **Keuze:** de DST810 is de enige dieptebron. Er zijn twee gps'en: in de Vulcan en in de AIS700.
 - **Aanname:** de positie staat op naam van de Vulcan zelf. De plotter kan zijn gps ook als een apart
   apparaat op het netwerk tonen.
 - **Aanname:** de apparaatklasse en -functie van de YDWG-02; de handleiding noemt ze niet.

@@ -190,6 +190,14 @@ select {
   font-variant-numeric: tabular-nums;
 }
 
+.tiles.sources {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr));
+}
+
+.tiles.sources dd {
+  font-size: inherit;
+}
+
 .notice {
   margin: var(--ha-space-4) var(--ha-space-4) 0;
   padding: var(--ha-space-3) var(--ha-space-4);

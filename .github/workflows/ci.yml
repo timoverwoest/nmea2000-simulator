@@ -61,3 +61,7 @@ jobs:
             --publish 8099:8099 --publish 1456:1456 --publish 1457:1457 \
             n2ksim
           python3 tools/smoke.py || { docker logs n2ksim; exit 1; }
+      - name: Check that live data can come over a secure connection
+        run: |
+          docker exec n2ksim python3 -c \
+            "import ssl; assert ssl.create_default_context().get_ca_certs()"

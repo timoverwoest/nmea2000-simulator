@@ -20,12 +20,14 @@ from ..bus import Bus
 from ..debug import DebugLog, render
 from ..gateway.manager import GatewayManager
 from ..monitor import Monitor
+from ..online.service import Online
 from ..protocol.codec import Codec
 from ..protocol.database import FieldDef, PgnDatabase, PgnDef
 from ..protocol.describe import describe
 from ..protocol.message import BROADCAST, Message
 from ..protocol.transport import FAST_PACKET_MAX, FRAME_SIZE, PacketType
 from ..simulation.catalog import Category, Entry
+from ..simulation.polar import Polar
 from ..simulation.profiles import PROFILES
 from ..simulation.simulator import Simulator
 from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario
@@ -42,6 +44,8 @@ _MAX_BODY = 256 * 1024
 _MAX_OPTIONS = 300
 _MAX_SOCKETS = 20
 _MAX_EXAMPLES = 5
+# Too long for the log, or not meant for a file to share.
+_PRIVATE = {"targets", "text"}
 # Home Assistant ends the app when stopping takes longer than ten seconds.
 _CLOSE_SECONDS = 2
 _HEADERS = {
@@ -77,6 +81,7 @@ class WebServer:
         store: Store,
         watchdog: Watchdog,
         debug: DebugLog,
+        online: Online,
         allowed: frozenset[str] = frozenset({INGRESS_ADDRESS}),
     ) -> None:
         """Initialize the routes."""
@@ -89,6 +94,7 @@ class WebServer:
         self._store = store
         self._watchdog = watchdog
         self._debug = debug
+        self._online = online
         self._allowed = allowed
         self._sockets: set[web.WebSocketResponse] = set()
         self._runner: web.AppRunner | None = None
@@ -106,6 +112,8 @@ class WebServer:
                 web.patch("/api/catalog/{key}", self._change_entry),
                 web.post("/api/catalog/{key}/send", self._send_entry),
                 web.patch("/api/controls", self._change_controls),
+                web.put("/api/polar", self._change_polar),
+                web.delete("/api/polar", self._remove_polar),
                 web.patch("/api/gateway/servers/{number}", self._change_server),
                 web.patch("/api/gateway/udp", self._change_udp),
                 web.post("/api/gateway/reset", self._reset_gateway),
@@ -201,6 +209,7 @@ class WebServer:
         apparent_speed, apparent_angle = world.apparent_wind
         traffic = self._monitor.statistics()
         skipping = self._simulator.skipping()
+        real, polar = world.conditions, world.polar
         return {
             "controls": self._simulator.controls(),
             "boat": {
@@ -225,6 +234,26 @@ class WebServer:
                 "water": world.water_level,
                 "water_temperature": world.water_temperature - ZERO_CELSIUS,
                 "air_temperature": world.air_temperature - ZERO_CELSIUS,
+                "pressure": world.pressure / 100,
+                "wave_height": real.wave_height,
+                "wave_period": real.wave_period,
+                "current_set": math.degrees(world.current_set),
+                "current_drift": world.current_drift / KNOT,
+                "performance": world.performance_now * 100,
+                "polar_speed": world.polar_speed / KNOT,
+            },
+            "polar": None
+            if polar is None
+            else {
+                "name": polar.name,
+                "winds": len(polar.winds),
+                "angles": len(polar.angles),
+                "fastest": polar.fastest,
+            },
+            "online": self._online.summary(),
+            "live": {
+                "wind": real.wind_speed is not None,
+                "depth": world.sounding is not None,
             },
             "traffic": traffic,
             "bus": {
@@ -366,6 +395,20 @@ class WebServer:
         self._store.schedule()
         return web.json_response(self._simulator.controls())
 
+    async def _change_polar(self, request: web.Request) -> web.Response:
+        body = await _body(request)
+        name, text = body.get("name"), body.get("text")
+        if not isinstance(name, str) or not isinstance(text, str):
+            raise InputError("name and text must be texts")
+        self._simulator.set_polar(Polar(name, text))
+        self._store.schedule()
+        return web.json_response({})
+
+    async def _remove_polar(self, _request: web.Request) -> web.Response:
+        self._simulator.set_polar(None)
+        self._store.schedule()
+        return web.json_response({})
+
     async def _change_server(self, request: web.Request) -> web.Response:
         number = request.match_info["number"]
         if number not in {str(server.number) for server in self._gateway.servers}:
@@ -484,7 +527,7 @@ async def _body(request: web.Request) -> dict[str, Any]:
     body = await request.json()
     if not isinstance(body, dict):
         raise InputError("Send a JSON object")
-    shown = {key: value for key, value in body.items() if key != "targets"}
+    shown = {key: value for key, value in body.items() if key not in _PRIVATE}
     _LOGGER.debug("Changes: %s", shown)
     return body
 

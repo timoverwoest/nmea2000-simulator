@@ -1,6 +1,8 @@
-import { attempt, request } from "./api.js";
-import { field, h, setText } from "./dom.js";
+import { control, createSlider } from "./controls.js";
+import { h, setText } from "./dom.js";
 import { number, t } from "./i18n.js";
+import { createPlace } from "./place.js";
+import { createPolar } from "./polar.js";
 
 const degrees = (value) => `${number(value)}°`;
 const knots = (value) => `${number(value, 1)} kn`;
@@ -24,6 +26,8 @@ const BOAT = [
   ["course", (b) => degrees(b.course)],
   ["speed_water", (b) => knots(b.speed_water)],
   ["speed_ground", (b) => knots(b.speed_ground)],
+  ["polar_speed", (b) => knots(b.polar_speed)],
+  ["performance_now", (b) => percent(b.performance)],
   ["water_depth", (b) => `${number(b.depth, 1)} m`],
   [
     "wind_apparent",
@@ -45,6 +49,15 @@ const BOAT = [
   ["water", (b) => percent(b.water)],
   ["water_temperature", (b) => celsius(b.water_temperature)],
   ["air_temperature", (b) => celsius(b.air_temperature)],
+  ["pressure", (b) => `${number(b.pressure)} hPa`],
+  [
+    "waves",
+    (b) =>
+      b.wave_height === null || b.wave_period === null
+        ? "–"
+        : `${number(b.wave_height, 1)} m, ${number(b.wave_period, 1)} s`,
+  ],
+  ["current", (b) => `${knots(b.current_drift)} ${degrees(b.current_set)}`],
 ];
 
 const TRAFFIC = [
@@ -68,8 +81,8 @@ const SLIDERS = [
   ["depth", 1, 50, 0.5, (value) => `${number(value, 1)} m`],
 ];
 
-const control = (changes) =>
-  attempt(() => request("PATCH", "controls", changes));
+// Live data takes the place of these settings.
+const LIVE = { wind_speed: "wind", wind_direction: "wind", depth: "depth" };
 
 const tiles = (specification) => {
   const values = new Map();
@@ -88,35 +101,6 @@ const tiles = (specification) => {
     }
   };
   return { list, update };
-};
-
-const createSlider = ([key, min, max, step, format]) => {
-  const output = h("output", {}, "");
-  // While the user moves the slider, the status must not move it back.
-  let held = 0;
-  const input = h("input", {
-    type: "range",
-    min,
-    max,
-    step,
-    "aria-label": t(key),
-    oninput: () => {
-      held = Date.now() + 1500;
-      setText(output, format(input.valueAsNumber));
-    },
-    onchange: () => control({ [key]: input.valueAsNumber }),
-  });
-  const update = (value) => {
-    if (Date.now() < held) return;
-    input.valueAsNumber = value;
-    setText(output, format(value));
-  };
-  const element = field(
-    h("span", {}, `${t(key)}: `, output),
-    input,
-    "field wide"
-  );
-  return { key, element, update };
 };
 
 const createChoice = (key, options) => {
@@ -147,10 +131,13 @@ const createChoice = (key, options) => {
 export const createOverview = (info) => {
   const profile = createChoice("profile", info.profiles);
   const scenario = createChoice("scenario", info.scenarios);
+  const place = createPlace();
+  const polar = createPolar();
   const boat = tiles(BOAT);
   const traffic = tiles(TRAFFIC);
   const protection = tiles(PROTECTION);
   const sliders = SLIDERS.map(createSlider);
+  const live = h("p", { className: "hint", hidden: true }, t("live_hint"));
   const switches = Array.from({ length: 28 }, (_, index) =>
     h("input", {
       type: "checkbox",
@@ -175,20 +162,31 @@ export const createOverview = (info) => {
         h("p", { className: "hint" }, t("profile_hint")),
         h("h3", {}, t("scenario")),
         scenario.element,
-        sliders.map((slider) => slider.element)
+        sliders.map((slider) => slider.element),
+        live
       ),
+      place.element,
+      polar.element,
       h(
         "section",
         { className: "card" },
         h("h2", {}, t("traffic")),
-        traffic.list,
+        traffic.list
+      ),
+      h(
+        "section",
+        { className: "card" },
         h("h2", {}, t("protection")),
         h(
           "p",
           { className: "hint" },
           t("protection_hint", { cpu: info.max_cpu })
         ),
-        protection.list,
+        protection.list
+      ),
+      h(
+        "section",
+        { className: "card" },
         h("h2", {}, t("switches")),
         h("p", { className: "hint" }, t("switches_hint")),
         h(
@@ -205,7 +203,13 @@ export const createOverview = (info) => {
     boat.update(status.boat);
     traffic.update(status.traffic);
     protection.update(status.protection);
-    for (const slider of sliders) slider.update(status.controls[slider.key]);
+    for (const slider of sliders) {
+      const isLive = slider.key in LIVE && status.live[LIVE[slider.key]];
+      slider.update(status.controls[slider.key], isLive);
+    }
+    live.hidden = !(status.live.wind || status.live.depth);
+    place.update(status);
+    polar.update(status);
     profile.update(status.controls.profile);
     scenario.update(status.controls.scenario);
     switches.forEach((input, index) => {

@@ -89,7 +89,8 @@ van die server.
 
 **NMEA 0183** gaat alleen naar de app toe. Een route of stuuropdracht van een app komt dus niet op het
 gesimuleerde netwerk. De app maakt RMC, GGA, GLL, VTG, ZDA, HDG, HDM, HDT, ROT, RSA, VHW, DPT, DBT, VLW,
-MWV, MWD en MTW, hooguit eenmaal per seconde. AIS en motorgegevens zitten er niet bij.
+MWV, MWD en MTW, hooguit eenmaal per seconde. AIS en motorgegevens zitten er niet bij: een app via NMEA 0183
+ziet de schepen dus niet, Signal K via RAW wel.
 
 Onder **Verbindingen** zie je meteen of een server verbonden is, en of er berichten gemist zijn.
 Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
@@ -99,8 +100,8 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
 - **Overzicht:** kies de uitrusting en het scenario, stuur de boot, verander wind en diepte, en
   bedien het schakelpaneel.
   - *Alles*: twaalf algemene apparaten met 37 PGN's, van motor en accu's tot AIS.
-  - *Voorbeeldboot*: zeven apparaten van Airmar, Garmin, B&G en Yacht Devices, met log,
-    diepte, helling, trim, watertemperatuur, wind, kompas, roer en gps. De windmeter zendt alleen
+  - *Voorbeeldboot*: acht apparaten van Airmar, Garmin, B&G, Raymarine en Yacht Devices, met log,
+    diepte, helling, trim, watertemperatuur, wind, kompas, roer, gps en AIS. De windmeter zendt alleen
     schijnbare wind; ware wind moet de server zelf berekenen.
 - **Zenden:** alle PGN's, met zoeken en filteren. Per PGN zet je het zenden aan of uit, en stel je
   het interval in. Klik op de naam om velden vast te zetten, of om het hele bereik te doorlopen.
@@ -110,12 +111,71 @@ Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.
 - **Verbindingen:** de gateway instellen, de verbonden servers en apps, de gesimuleerde apparaten en de
   foutopsporing.
 
-Instellingen blijven bewaard na een herstart. De positie van de boot begint dan opnieuw.
+Instellingen blijven bewaard na een herstart. De boot begint dan weer op de gekozen positie.
+
+## Zeilen met een polar
+
+Bij **Zeilsnelheid** kies je een CSV-bestand met de polar van je boot. Zonder polar gebruikt de app de
+snelheden van een gemiddeld jacht. In de eerste rij staan de windsnelheden in knopen, in de eerste kolom
+de windhoeken in graden, en in de cellen de bootsnelheden in knopen:
+
+```
+twa/tws;6;10;14
+0;0;0;0
+45;4,8;6,1;6,6
+90;5,9;7,1;7,6
+150;4,4;6,2;7,2
+```
+
+Een puntkomma, tab of komma scheidt de kolommen. Tussen de punten rekent de app met een rechte lijn, en
+boven de hoogste windsnelheid geldt de laatste kolom.
+
+- **Prestatie:** welk deel van de polarsnelheid de boot haalt, van 10 tot 150%.
+- **Willekeurige variatie:** hoeveel procentpunten de prestatie daar omheen zweeft. Prestatie 90 met
+  variatie 5 geeft 85 tot 95% van de polar. Ze verandert geleidelijk, zoals bij een echte bemanning.
+
+De polar werkt alleen in het scenario *Zeilen*. Hij blijft op je Home Assistant staan.
+
+## Positie en live gegevens
+
+Vul bij **Positie en live gegevens** in waar de boot begint. Zolang **Zenden** aan staat, haalt de app de
+echte omstandigheden op die plek op:
+
+| Wat | Bron | Wanneer opnieuw |
+| --- | --- | --- |
+| Wind, windstoten, temperatuur, luchtdruk en luchtvochtigheid | Open-Meteo | elk kwartier, of na 5 zeemijl |
+| Golven, stroming en watertemperatuur | Open-Meteo Marine | elk kwartier, of na 5 zeemijl |
+| Diepte | EMODnet Bathymetry, alleen rond Europa | elke 250 meter |
+| Schepen binnen 50 zeemijl | Open Waters AIS | doorlopend |
+
+- **De golven** laten de boot rollen, stampen en rijzen, afhankelijk van hun hoogte, periode en richting.
+- **Wind en diepte** kun je niet zelf kiezen zolang er live gegevens zijn. Zet **Echt weer, zee en diepte**
+  uit om dat wel te doen.
+- **Zonder verbinding** gelden de laatste waarden, en anders je eigen instellingen. De app probeert het
+  steeds minder vaak opnieuw, tot eens per kwartier.
+- **De diepte** is die van de zeekaart bij laag water, zonder getij. In havens en op binnenwater is ze vaak
+  onbekend; dan geldt je eigen instelling.
+
+### Echte schepen
+
+Open Waters AIS wil weten wie de gegevens opvraagt. Vul daarom bij de **Configuratie** van de app een
+**contactadres** in: je e-mailadres of website. Zonder dat adres vaart de boot tussen vier verzonnen
+schepen, met een naam die met SIM begint. Een token is niet nodig; een gratis token van
+[openwaters.io](https://openwaters.io/ais/) geeft ruimere limieten. De dienst is gratis voor persoonlijk
+gebruik.
+
+De app zendt een schip op het moment dat er een bericht van binnenkomt, zoals een echte ontvanger,
+hooguit twintig per seconde. Hoeveel schepen je ziet, hangt af van de ontvangers in de buurt. Bakens,
+walstations en reddingsmiddelen laat de app weg.
+
+**Let op:** zet in Signal K geen plugin aan die AIS of je positie doorstuurt naar een dienst op internet.
+Anders komt de verzonnen boot daar terecht.
 
 ## Configuratie
 
 - **Logniveau:** hoeveel details het logboek van de app in Home Assistant toont. Het staat los van de
   foutopsporing in de webinterface.
+- **Contactadres en token voor live AIS:** zie [Echte schepen](#echte-schepen). Beide zijn niet verplicht.
 - **Netwerk:** de poorten op Home Assistant. Is een poort bezet, kies dan een andere, en gebruik
   die ook in je server.
 
@@ -124,6 +184,11 @@ Instellingen blijven bewaard na een herstart. De positie van de boot begint dan 
 De gatewaypoorten hebben geen wachtwoord: dat kennen deze protocollen niet. Iedereen op je
 thuisnetwerk kan dus meelezen en berichten zenden. Stel de poorten nooit open naar internet. De
 webinterface is alleen via Home Assistant te openen.
+
+Voor live gegevens gaat de **gesimuleerde** positie naar Open-Meteo, EMODnet en Open Waters. Die diensten
+zien daarbij het IP-adres van je internetverbinding, zoals elke website. Je contactadres en token gaan alleen
+naar Open Waters. Vul als positie liever niet je eigen ligplaats in. Wil je geen verkeer naar internet, zet dan
+beide keuzes bij **Positie en live gegevens** uit.
 
 ## Foutopsporing
 
@@ -156,4 +221,6 @@ telefoon kan wel zijn echte positie zenden; die staat dan in het bestand.
 | Melding "De bus is overbelast" | Zet PGN's uit, verhoog de intervallen of laat de server minder zenden. |
 | Teller "Geweigerd" loopt op | De bus is te lang vol, of een bericht is te lang. |
 | Zenden en ontvangen zijn vanzelf uitgegaan | De app gebruikte te veel van de processor. Zet PGN's uit en zet de knoppen weer aan. |
+| Bij AIS staat "Vul een contactadres in" | Zie [Echte schepen](#echte-schepen). Start de app daarna opnieuw. |
+| Live gegevens: "Geen verbinding" | Home Assistant heeft geen internet, of de dienst werkt niet. De reden staat in het logboek van de app. |
 | Teller "Fouten" loopt op | De server zendt een ander formaat dan bij de poort hoort. |

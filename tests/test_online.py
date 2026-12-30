@@ -1,0 +1,525 @@
+"""Live weather, sea, depth and AIS, from services which the test imitates."""
+
+import asyncio
+from datetime import date
+import json
+import math
+
+import aiohttp
+from aiohttp import web
+import pytest
+from test_simulation import Bench
+
+from n2ksim.application import Application, Ports
+from n2ksim.config import ConfigError, Options
+from n2ksim.online.ais import _arrival, _rate_of_turn, bounding_box, read_ship
+from n2ksim.online.source import Addresses, State, Status
+from n2ksim.simulation.simulator import SettingsError
+from n2ksim.simulation.traffic import Report, Traffic
+from n2ksim.simulation.world import KNOT, ZERO_CELSIUS, Conditions, World
+
+WEATHER = {
+    "temperature_2m": 7.5,
+    "relative_humidity_2m": 80,
+    "pressure_msl": 1005.0,
+    "wind_speed_10m": 8.0,
+    "wind_direction_10m": 270,
+    "wind_gusts_10m": 11.0,
+}
+SEA = {
+    "wave_height": 1.6,
+    "wave_direction": 280,
+    "wave_period": 5.5,
+    "sea_surface_temperature": 6.5,
+    "ocean_current_velocity": 1.8,
+    "ocean_current_direction": 90,
+}
+SIZE = {"A": 80, "B": 20, "C": 6, "D": 10}
+
+
+def position(mmsi=123456789, lat=54.1, lon=8.1, **changes):
+    message = {
+        "NavigationalStatus": 0,
+        "RateOfTurn": 0,
+        "Sog": 12.0,
+        "PositionAccuracy": True,
+        "Cog": 90.0,
+        "TrueHeading": 92,
+        "Timestamp": 30,
+    }
+    return _event("PositionReport", mmsi, lat, lon, message | changes)
+
+
+def static(mmsi=123456789, lat=54.1, lon=8.1, **changes):
+    message = {
+        "ImoNumber": 0,
+        "CallSign": "TEST1@@",
+        "Name": "INVENTED SHIP",
+        "Type": 70,
+        "Dimension": SIZE,
+        "Eta": {"Month": 1, "Day": 2, "Hour": 3, "Minute": 4},
+        "MaximumStaticDraught": 6.5,
+        "Destination": "NOWHERE",
+    }
+    return _event("ShipStaticData", mmsi, lat, lon, message | changes)
+
+
+def _event(kind, mmsi, lat, lon, message):
+    return {
+        "type": "event",
+        "attribution": "Invented source",
+        "mmsi": mmsi,
+        "msg_type": kind,
+        "lat": lat,
+        "lon": lon,
+        "message": message,
+    }
+
+
+class Service:
+    """Imitates every source on this computer."""
+
+    def __init__(self) -> None:
+        self.requests = []
+        self.weather = WEATHER
+        self.depth = {"avg": -21.5}
+        self.events = [position(), static()]
+        self.refusal = None
+
+    async def serve_weather(self, request):
+        self.requests.append(request)
+        return web.json_response({"current": self.weather})
+
+    async def serve_sea(self, request):
+        self.requests.append(request)
+        return web.json_response({"current": SEA})
+
+    async def serve_depth(self, request):
+        self.requests.append(request)
+        if self.depth is None:
+            return web.Response(status=204)
+        return web.json_response(self.depth)
+
+    async def serve_ais(self, request):
+        self.requests.append(request)
+        if self.refusal:
+            return web.Response(status=self.refusal, headers={"Retry-After": "120"})
+        response = web.StreamResponse()
+        await response.prepare(request)
+        for event in [{"type": "welcome"}, *self.events]:
+            await response.write(f"data: {json.dumps(event)}\n\n".encode())
+        await response.write(b": still here\n\n")
+        await asyncio.sleep(30)
+        return response
+
+    def seen(self, path):
+        return [request for request in self.requests if request.path == path]
+
+
+@pytest.fixture
+async def service():
+    imitation = Service()
+    app = web.Application()
+    for name in ("weather", "sea", "depth", "ais"):
+        app.router.add_get(f"/{name}", getattr(imitation, f"serve_{name}"))
+    runner = web.AppRunner(app, shutdown_timeout=0.1)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    root = f"http://127.0.0.1:{port}"
+    imitation.addresses = Addresses(
+        *(f"{root}/{n}" for n in ("weather", "sea", "depth", "ais"))
+    )
+    yield imitation
+    await runner.cleanup()
+
+
+@pytest.fixture
+async def start(service, tmp_path):
+    tasks = []
+
+    async def run(**options):
+        app = Application(
+            tmp_path,
+            ports=Ports(0, 0, 0, 0, 0),
+            host="127.0.0.1",
+            addresses=service.addresses,
+            **{"contact": "https://example.org"} | options,
+        )
+        app.bus.sending = True
+        tasks.append(asyncio.create_task(app.run()))
+        return app
+
+    yield run
+    for task in tasks:
+        task.cancel()
+    await asyncio.gather(*tasks, return_exceptions=True)
+
+
+async def until(condition):
+    async with asyncio.timeout(8):
+        while not condition():
+            await asyncio.sleep(0.02)
+
+
+async def test_boat_gets_the_real_conditions(service, start):
+    app = await start()
+    world = app.simulator.world
+    await until(lambda: world.sounding and world.conditions.wave_height)
+    await until(lambda: world.conditions.wind_speed)
+    await asyncio.sleep(0.3)
+    assert world.sounding == 21.5
+    assert world.pressure == 100_500
+    assert world.air_temperature == ZERO_CELSIUS + 7.5
+    assert world.water_temperature == ZERO_CELSIUS + 6.5
+    assert world.current_drift == pytest.approx(0.5)
+    assert world.current_set == pytest.approx(math.radians(90))
+    assert world.wind_speed == pytest.approx(8, abs=3)
+    states = {name: item["state"] for name, item in app.online.summary().items()}
+    assert states["weather"] == states["sea"] == states["depth"] == "live"
+    assert app.web.status()["live"] == {"wind": True, "depth": True}
+    # The contact address goes to nobody but the AIS service.
+    for path in ("/weather", "/sea", "/depth"):
+        assert "example.org" not in service.seen(path)[0].headers["User-Agent"]
+
+
+async def test_wishes_return_when_live_data_is_switched_off(service, start):
+    app = await start()
+    world = app.simulator.world
+    await until(lambda: world.sounding and world.conditions.wind_speed)
+    app.simulator.control({"real_surroundings": False})
+    await until(lambda: world.sounding is None)
+    assert world.conditions == Conditions()
+    assert app.online.summary()["weather"] == {"state": "off", "age": None}
+
+
+async def test_nothing_is_asked_while_sending_is_off(service, start):
+    app = await start()
+    app.bus.sending = False
+    await asyncio.sleep(1.3)
+    assert service.requests == []
+
+
+async def test_unknown_depth_leaves_the_choice_of_the_user(service, start):
+    service.depth = None
+    app = await start()
+    await until(lambda: app.online.summary()["depth"]["state"] == "nothing")
+    assert app.simulator.world.sounding is None
+
+
+@pytest.mark.parametrize("answer", [None, "text", [1], {}])
+async def test_unexpected_answer_is_an_error_and_nothing_more(service, start, answer):
+    service.weather = answer
+    app = await start()
+    world = app.simulator.world
+    await until(lambda: world.conditions.wave_height)
+    if answer == {}:
+        assert world.conditions.wind_speed is None
+    else:
+        await until(lambda: app.online.summary()["weather"]["state"] == "error")
+    assert len(service.seen("/weather")) == 1
+
+
+async def test_another_position_asks_again(service, start):
+    app = await start()
+    world = app.simulator.world
+    await until(lambda: world.sounding and world.traffic)
+    app.simulator.control({"position": [52.5, 4.0]})
+    assert (world.sounding, world.traffic) == (None, None)
+    await until(lambda: world.sounding and world.traffic is not None)
+    assert service.seen("/weather")[-1].query["latitude"].startswith("52.5")
+    assert service.seen("/ais")[-1].query["bbox"].startswith("51.583,")
+    # The ships of the test are out of range here.
+    assert len(world.traffic) == 0
+
+
+async def test_real_ships_take_the_place_of_the_simulated_ones(service, start, codec):
+    events = []
+    app = await start(ais_token="secret")  # noqa: S106 -- invented
+    app.bus.subscribe(events.append)
+    await until(
+        lambda: {129038, 129794} <= {e.message.pgn for e in events if _is_real(e)}
+    )
+    summary = app.online.summary()["ais"]
+    assert (summary["state"], summary["ships"]) == ("live", 1)
+    assert summary["credits"] == ["Invented source"]
+    headers = service.seen("/ais")[0].headers
+    assert headers["Authorization"] == "Bearer secret"
+    assert headers["User-Agent"].endswith("(https://example.org)")
+    values = {
+        e.message.pgn: codec.decode(
+            app.database.identify(e.message.pgn, e.message.data), e.message.data
+        )
+        for e in events
+        if _is_real(e)
+    }
+    assert values[129038]["sog"] == pytest.approx(12 * KNOT, abs=0.01)
+    assert values[129038]["heading"] == pytest.approx(math.radians(92), abs=1e-3)
+    assert values[129794]["name"].rstrip("@ ") == "INVENTED SHIP"
+    assert values[129794]["length"] == 100
+    assert "secret" not in json.dumps(app.web.status())
+
+
+def _is_real(event):
+    return event.message.data[1:5] == (123456789).to_bytes(4, "little")
+
+
+async def test_live_ais_waits_for_a_contact_address(service, start):
+    app = await start(contact="")
+    await until(lambda: app.online.summary()["ais"]["state"] == "contact")
+    await until(lambda: app.simulator.world.sounding)
+    assert service.seen("/ais") == []
+    assert app.simulator.world.traffic is None
+
+
+async def test_refusal_keeps_the_simulated_ships(service, start):
+    service.refusal = 429
+    app = await start()
+    await until(lambda: app.online.summary()["ais"]["state"] == "error")
+    await asyncio.sleep(1.2)
+    assert len(service.seen("/ais")) == 1
+    assert app.simulator.world.traffic is None
+
+
+async def test_unreadable_messages_are_skipped(service, start):
+    service.events = [
+        position(mmsi="x"),
+        position(lat=None),
+        position(Sog=None),
+        static(Dimension=None),
+        {"type": "event", "msg_type": "PositionReport"},
+        position(),
+    ]
+    app = await start()
+    await until(lambda: app.simulator.world.traffic)
+    assert app.online.summary()["ais"]["ships"] == 1
+
+
+# -- Parts ----------------------------------------------------------------
+
+
+def test_every_kind_of_message_adds_to_the_ship():
+    ship = read_ship(position(), Report.POSITION_A, None)
+    ship = read_ship(static(), Report.STATIC_A, ship)
+    assert (ship.name, ship.callsign, ship.speed) == (
+        "INVENTED SHIP",
+        "TEST1",
+        12 * KNOT,
+    )
+    assert (ship.length, ship.beam, ship.bow, ship.starboard) == (100, 16, 80, 10)
+    part_a = _event(
+        "StaticDataReport",
+        1,
+        54,
+        8,
+        {"ReportA": {"Valid": True, "Name": "YACHT"}, "ReportB": {"Valid": False}},
+    )
+    part_b = _event(
+        "StaticDataReport",
+        1,
+        54,
+        8,
+        {
+            "ReportA": {"Valid": False, "Name": ""},
+            "ReportB": {
+                "Valid": True,
+                "ShipType": 36,
+                "CallSign": "X",
+                "Dimension": SIZE,
+            },
+        },
+    )
+    yacht = read_ship(part_a, Report.STATIC_B, None)
+    yacht = read_ship(part_b, Report.STATIC_B, yacht)
+    assert (yacht.name, yacht.ship_type, yacht.class_b) == ("YACHT", 36, True)
+
+
+def test_values_which_a_ship_does_not_know_stay_unknown():
+    event = position(Sog=102.3, Cog=360, TrueHeading=511, RateOfTurn=-128)
+    ship = read_ship(event, Report.POSITION_A, None)
+    assert (ship.speed, ship.course, ship.heading, ship.rate_of_turn) == (None,) * 4
+    empty = {"A": 0, "B": 0, "C": 0, "D": 0}
+    ship = read_ship(
+        static(Dimension=empty, MaximumStaticDraught=0, Eta={}), Report.STATIC_A, ship
+    )
+    assert (ship.length, ship.beam, ship.draft, ship.arrival) == (None,) * 4
+
+
+def test_ship_without_values_can_be_sent(database, codec):
+    bench = Bench(database, codec)
+    bench.simulator.control({"profile": "example_boat"})
+    bench.simulator.start()
+    world = bench.simulator.world
+    world.traffic = Traffic()
+    event = position(Sog=102.3, Cog=360, TrueHeading=511, RateOfTurn=-128)
+    ship = read_ship(event, Report.POSITION_A, None)
+    for report in Report:
+        ship.class_b = report not in {Report.POSITION_A, Report.STATIC_A}
+        assert world.traffic.hear(ship, report, world, 0)
+        bench.run(1)
+    sent = {e.message.pgn for e in bench.events if _is_real(e)}
+    assert sent == {129038, 129039, 129040, 129794, 129809, 129810}
+    report = next(e for e in bench.events if e.message.pgn == 129038 and _is_real(e))
+    values = codec.decode(
+        database.identify(129038, report.message.data), report.message.data
+    )
+    assert values["sog"] is values["cog"] is values["heading"] is None
+
+
+def test_crowd_of_ships_does_not_fill_the_bus(database, codec):
+    bench = Bench(database, codec)
+    bench.simulator.start()
+    world = bench.simulator.world
+    world.traffic = Traffic()
+    for number in range(700):
+        ship = read_ship(position(mmsi=1000 + number), Report.POSITION_A, None)
+        world.traffic.hear(ship, Report.POSITION_A, world, bench.now)
+    bench.events.clear()
+    bench.run(10)
+    assert bench.count(129038) == pytest.approx(200, abs=5)
+    assert bench.simulator.skipping() == []
+    bench.run(30)
+    assert bench.count(129038) == 700
+
+
+def test_receiver_forgets_ships():
+    world, traffic = World(), Traffic()
+    ship = read_ship(position(), Report.POSITION_A, None)
+    assert traffic.hear(ship, Report.POSITION_A, world, 0)
+    traffic.expire(1000)
+    assert len(traffic) == 1
+    traffic.expire(1900)
+    assert len(traffic) == 0
+    assert traffic.next_report() is None
+    far = read_ship(position(lat=55.0), Report.POSITION_A, None)
+    assert not traffic.hear(far, Report.POSITION_A, world, 0)
+
+
+def test_area_is_wide_enough_for_fifty_miles():
+    south, west, north, east = map(float, bounding_box(60, 5).split(","))
+    assert north - 60 == pytest.approx(55 / 60, abs=0.01)
+    assert (east - 5) * math.cos(math.radians(60)) == pytest.approx(55 / 60, abs=0.01)
+    assert (south + north, west + east) == (120, 10)
+
+
+def test_time_and_turn_are_converted():
+    epoch = date(1970, 1, 1)
+    eta = {"Month": 1, "Day": 2, "Hour": 3, "Minute": 4}
+    day, seconds = _arrival(eta, date(2026, 12, 30))
+    assert (day, seconds) == ((date(2027, 1, 2) - epoch).days, 3 * 3600 + 240)
+    assert _arrival(eta | {"Hour": 24}, date(2026, 12, 30)) is None
+    assert _rate_of_turn(127) is None
+    # 4.733 times the root of 9 degrees per minute is 14.2.
+    assert _rate_of_turn(-14) == pytest.approx(-math.radians(8.75) / 60, rel=0.01)
+
+
+def test_patience_grows_after_each_error():
+    now = [0.0]
+    status = Status(lambda: now[0])
+    waits = []
+    for _ in range(6):
+        status.fail()
+        waits.append(status.retry_at)
+    assert waits == [60, 120, 240, 480, 900, 900]
+    status.fail(3600)
+    assert status.retry_at == 3600
+    status.succeed()
+    status.fail()
+    assert (status.retry_at, status.state) == (60, State.ERROR)
+
+
+def test_waves_move_the_boat():
+    def motion(height):
+        world = World(wind_speed=0, true_wind_speed=0)
+        world.conditions = Conditions(
+            wave_height=height, wave_period=6, wave_direction=world.heading
+        )
+        heaves, pitches = [], []
+        for _ in range(2000):
+            world.step(0.1)
+            heaves.append(world.heave)
+            pitches.append(world.pitch)
+        return max(heaves), max(pitches)
+
+    low, high = motion(0.5), motion(2)
+    assert high[0] == pytest.approx(4 * low[0], rel=0.05)
+    assert 0 < low[1] < high[1] < math.radians(15)
+    assert motion(0) == (0, 0)
+
+
+def test_new_settings_survive_a_restart(database, codec):
+    bench = Bench(database, codec)
+    wishes = {
+        "position": [52.5, -4.25],
+        "performance": 85,
+        "performance_variation": 5,
+        "real_surroundings": False,
+        "real_ais": False,
+    }
+    bench.simulator.control(wishes)
+    state = json.loads(json.dumps(bench.simulator.export_state()))
+    other = Bench(database, codec)
+    other.simulator.import_state(state)
+    assert other.simulator.controls() | wishes == other.simulator.controls()
+    assert other.simulator.world.latitude == 52.5
+    assert other.simulator.export_state() == state
+
+
+@pytest.mark.parametrize(
+    "wish",
+    [
+        {"position": [90, 0]},
+        {"position": [1]},
+        {"position": "here"},
+        {"position": [None, 0]},
+        {"performance": 5},
+        {"performance_variation": 51},
+        {"real_ais": 1},
+    ],
+)
+def test_impossible_settings_are_refused(database, codec, wish):
+    with pytest.raises(SettingsError):
+        Bench(database, codec).simulator.control(wish)
+
+
+def test_simulated_ships_come_along_to_another_place():
+    world = World()
+    before = [(t.latitude - world.latitude) for t in world.targets]
+    world.place(-33.0, 179.99)
+    after = [(t.latitude - world.latitude) for t in world.targets]
+    assert after == pytest.approx(before)
+    assert all(-180 <= t.longitude <= 180 for t in world.targets)
+    assert world.waypoint[0] == pytest.approx(-32.94)
+
+
+async def test_polar_can_be_uploaded_and_removed(application):
+    port = application.web._runner.addresses[0][1]
+    root = f"http://127.0.0.1:{port}/api"
+    table = "twa/tws;6;10\n0;0;0\n90;5;7\n"
+    async with aiohttp.ClientSession() as session:
+        body = {"name": "yacht.csv", "text": table}
+        async with session.put(f"{root}/polar", json=body) as answer:
+            assert answer.status == 200
+        assert application.web.status()["polar"] == {
+            "name": "yacht.csv",
+            "winds": 2,
+            "angles": 2,
+            "fastest": 7,
+        }
+        state = application.simulator.export_state()
+        assert state["polar"] == body
+        async with session.put(f"{root}/polar", json={**body, "text": "x"}) as answer:
+            assert answer.status == 400
+        assert application.simulator.world.polar is not None
+        async with session.delete(f"{root}/polar") as answer:
+            assert answer.status == 200
+    assert application.web.status()["polar"] is None
+
+
+def test_options_for_live_ais():
+    options = Options.from_mapping({"contact": " a@example.org ", "ais_token": "key"})
+    assert (options.contact, options.ais_token) == ("a@example.org", "key")
+    assert "key" not in repr(options)
+    with pytest.raises(ConfigError):
+        Options.from_mapping({"contact": "a\r\nX: y"})

@@ -481,6 +481,10 @@ def test_example_boat_sends_only_what_its_sensors_measure(bench, database, codec
     # Heel and trim come from two devices, as on board.
     assert (127257, 52) in sent
     sent.remove((127257, 52))
+    # So does the position: the AIS transceiver has its own GPS.
+    for pgn in (126992, 129025, 129026, 129029):
+        assert (pgn, 58) in sent
+        sent.remove((pgn, 58))
     assert {pgn: source for pgn, source in sent if pgn not in network} == {
         127257: 50,
         128259: 50,
@@ -500,6 +504,12 @@ def test_example_boat_sends_only_what_its_sensors_measure(bench, database, codec
         129029: 56,
         129539: 56,
         129540: 56,
+        129038: 58,
+        129039: 58,
+        129040: 58,
+        129794: 58,
+        129809: 58,
+        129810: 58,
     }
     wind = database.get("130306:windData")
     references = {
@@ -509,7 +519,7 @@ def test_example_boat_sends_only_what_its_sensors_measure(bench, database, codec
     }
     assert references == {2}
     beating = {e.message.source for e in bench.events if e.message.pgn == 126993}
-    assert beating == {50, 51, 56}
+    assert beating == {50, 51, 56, 58}
 
 
 def test_example_boat_follows_the_data_sheet_of_the_dst810(bench, database, codec):
@@ -570,7 +580,16 @@ def test_devices_of_a_profile_introduce_themselves(bench, database, codec):
     bench.simulator.control({"profile": "example_boat"})
     bench.settle()
     names = _names(database, codec, bench.events)
-    assert names == {50: 135, 51: 229, 52: 229, 53: 229, 55: 229, 56: 381, 57: 717}
+    assert names == {
+        50: 135,
+        51: 229,
+        52: 229,
+        53: 229,
+        55: 229,
+        56: 381,
+        57: 717,
+        58: 1851,
+    }
 
 
 @pytest.mark.parametrize("profile", PROFILES.values(), ids=PROFILES)
@@ -594,7 +613,7 @@ def test_change_of_profile_keeps_fixed_values(bench, database, codec):
     other = Bench(database, codec)
     other.simulator.import_state(state)
     assert other.simulator.export_state() == state
-    assert len(list(other.simulator.devices)) == 7
+    assert len(list(other.simulator.devices)) == 8
 
 
 # -- Network management ---------------------------------------------------

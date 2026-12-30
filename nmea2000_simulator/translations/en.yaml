@@ -2,6 +2,12 @@ configuration:
   log_level:
     name: "Log level"
     description: "How much detail the log shows."
+  contact:
+    name: "Contact address for live AIS"
+    description: "Your email address or website. Open Waters AIS wants to know who asks for its data; without this address, live AIS stays off. Only that service receives it."
+  ais_token:
+    name: "Token for live AIS"
+    description: "Optional. A free token from openwaters.io raises the limits."
 network:
   1456/tcp: "Gateway server 1 (default NMEA 0183, for apps)"
   1457/tcp: "Gateway server 2 (default RAW, for Signal K and Home Assistant)"

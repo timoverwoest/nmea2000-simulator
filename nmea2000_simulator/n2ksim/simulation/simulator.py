@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
 import contextlib
 import heapq
 import logging
@@ -18,9 +18,11 @@ from ..protocol.message import BROADCAST, Message
 from .builder import MessageBuilder
 from .catalog import MAX_INTERVAL_MS, MIN_INTERVAL_MS, Catalog, Entry
 from .devices import HEARTBEAT_SECONDS, PGN_ISO_REQUEST, DeviceRegistry, NetworkManager
+from .polar import Polar, PolarError
 from .profiles import COMPLETE, PROFILES, Profile
+from .providers import AIS_PROVIDERS
 from .synthesis import Mode
-from .world import KNOT, SWITCH_COUNT, Scenario, World, clamp
+from .world import KNOT, SWITCH_COUNT, Scenario, Target, World, clamp
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -29,6 +31,9 @@ _MAX_STEP_SECONDS = 1.0
 _SPREAD_SECONDS = 3.0
 _SKIP_SECONDS = 5
 _BUS_STEP_SECONDS = 0.005
+# A busy receiver hears about this many vessels per second.
+_AIS_SECONDS = 1 / 20
+_MAX_LATITUDE = 80
 _PGN_SWITCH_CONTROL = 127502
 _SWITCH_STATUS = "127501:binarySwitchBankStatus"
 
@@ -55,6 +60,9 @@ class Simulator:
         self.world = World()
         self.catalog = Catalog(database)
         self.catalog.set_defaults(COMPLETE.enabled, COMPLETE.intervals)
+        self._ais_entries = [
+            entry for entry in self.catalog if entry.definition.id in AIS_PROVIDERS
+        ]
         self.devices = DeviceRegistry(COMPLETE)
         self.network = NetworkManager(database, codec, self.devices, bus.publish)
         self.builder = MessageBuilder(database, codec, self.world, self.devices)
@@ -64,6 +72,7 @@ class Simulator:
         self._versions: dict[str, int] = {}
         self._last_step: float | None = None
         self._next_heartbeat = 0.0
+        self._next_ais = 0.0
         # When a PGN last missed its turn, because the bus was too busy.
         self._skips: dict[str, float] = {}
         self._wake = asyncio.Event()
@@ -114,7 +123,10 @@ class Simulator:
             if entry is None or not (valid and self._bus.sending and entry.enabled):
                 heapq.heappop(self._queue)
                 continue
-            if self._bus.is_waiting(key):
+            if self._follows_traffic(entry):
+                # Real vessels come when they are heard, not at a fixed rate.
+                pass
+            elif self._bus.is_waiting(key):
                 # The bus is too busy: no newer value while the last one waits.
                 self._bus.skip()
                 self._skips[key] = now
@@ -128,9 +140,42 @@ class Simulator:
             missed = int((now - due) / interval)
             following = due + (missed + 1) * interval
             heapq.heapreplace(self._queue, (following, version, key, True))
+        delay = min(delay, self._pass_on(now))
         # Following every single frame would only cost processor time.
         delay = min(delay, max(self._bus.advance(), _BUS_STEP_SECONDS))
         return clamp(delay, 0.001, _STEP_SECONDS)
+
+    def _follows_traffic(self, entry: Entry) -> bool:
+        return (
+            self.world.traffic is not None
+            and entry.mode is Mode.REALISTIC
+            and entry.definition.id in AIS_PROVIDERS
+        )
+
+    def _pass_on(self, now: float) -> float:
+        """Send what the AIS receiver heard; return the time until the next vessel."""
+        traffic = self.world.traffic
+        if traffic is None or not traffic.waiting or not self._bus.sending:
+            return _STEP_SECONDS
+        # After a delay the rest follows at the same pace.
+        self._next_ais = max(self._next_ais, now - _STEP_SECONDS)
+        while self._next_ais <= now and (heard := traffic.next_report()) is not None:
+            ship, report = heard
+            entries = [
+                entry
+                for entry in self._ais_entries
+                if entry.definition.id in report.value
+                and entry.enabled
+                and self._follows_traffic(entry)
+            ]
+            if any(self._bus.is_waiting(entry.definition.key) for entry in entries):
+                # The bus is too busy: the vessel stays in the receiver.
+                return _STEP_SECONDS
+            traffic.done(ship, report)
+            for entry in entries:
+                self._transmit(entry, [ship])
+            self._next_ais += _AIS_SECONDS
+        return max(0.0, self._next_ais - now)
 
     def _plan(self, entry: Entry) -> None:
         key = entry.definition.key
@@ -154,9 +199,9 @@ class Simulator:
         self._skips = {key: at for key, at in self._skips.items() if at > since}
         return [entry for entry in self.catalog if entry.definition.key in self._skips]
 
-    def _transmit(self, entry: Entry) -> None:
+    def _transmit(self, entry: Entry, ships: Sequence[Target] | None = None) -> None:
         try:
-            messages = self.builder.build(entry)
+            messages = self.builder.build(entry, ships=ships)
         except ValueError as err:
             if entry.error is None:
                 _LOGGER.warning("%s can not be sent: %s", entry.definition.key, err)
@@ -314,12 +359,31 @@ class Simulator:
                     assign("true_wind_direction", math.radians(degrees % 360))
                 case "depth":
                     assign("base_depth", _number(value, key, 1, 100))
+                case "performance":
+                    assign("performance", _number(value, key, 10, 150) / 100)
+                case "performance_variation":
+                    assign("performance_variation", _number(value, key, 0, 50) / 100)
+                case "position":
+                    actions.append(self._place_action(value))
+                case "real_surroundings" | "real_ais":
+                    assign(key, _boolean(value, key))
                 case "switches":
                     actions.append(self._switch_action(value))
                 case _:
                     raise SettingsError(f"Unknown setting: {key}")
         for action in actions:
             action()
+
+    def set_polar(self, polar: Polar | None) -> None:
+        """Sail with another polar diagram, or with the built-in formula."""
+        self.world.polar = polar
+
+    def _place_action(self, value: Any) -> Callable[[], None]:
+        if not isinstance(value, list) or len(value) != 2:
+            raise SettingsError("position must be a list of latitude and longitude")
+        latitude = _number(value[0], "latitude", -_MAX_LATITUDE, _MAX_LATITUDE)
+        longitude = _number(value[1], "longitude", -180, 180)
+        return lambda: self.world.place(latitude, longitude)
 
     def _switch_action(self, value: Any) -> Callable[[], None]:
         if (
@@ -369,6 +433,11 @@ class Simulator:
             "wind_speed": round(world.true_wind_speed / KNOT, 1),
             "wind_direction": round(math.degrees(world.true_wind_direction), 1),
             "depth": world.base_depth,
+            "performance": round(world.performance * 100, 1),
+            "performance_variation": round(world.performance_variation * 100, 1),
+            "position": list(world.start),
+            "real_surroundings": world.real_surroundings,
+            "real_ais": world.real_ais,
             "switches": list(world.switches),
         }
 
@@ -379,7 +448,15 @@ class Simulator:
             for entry in self.catalog
             if (settings := entry.settings())
         }
-        return {"version": 1, "controls": self.controls(), "entries": entries}
+        polar = self.world.polar
+        return {
+            "version": 1,
+            "controls": self.controls(),
+            "polar": None
+            if polar is None
+            else {"name": polar.name, "text": polar.text},
+            "entries": entries,
+        }
 
     def import_state(self, state: Mapping[str, Any]) -> None:
         """Restore saved settings; skip what no longer fits the database."""
@@ -389,6 +466,12 @@ class Simulator:
                 self.control({key: value})
             except SettingsError as err:
                 _LOGGER.warning("Saved setting is skipped: %s", err)
+        polar = state.get("polar")
+        if isinstance(polar, dict):
+            try:
+                self.set_polar(Polar(str(polar.get("name")), str(polar.get("text"))))
+            except PolarError as err:
+                _LOGGER.warning("The saved polar is skipped: %s", err)
         entries = state.get("entries")
         for key, settings in (entries if isinstance(entries, dict) else {}).items():
             entry = self.catalog.get(key)

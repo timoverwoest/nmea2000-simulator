@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import json
 from pathlib import Path
 from typing import Any
@@ -20,6 +20,9 @@ class Options:
     """The validated options."""
 
     log_level: str = "info"
+    # Who uses the app, for services which want to know that.
+    contact: str = ""
+    ais_token: str = field(default="", repr=False)
 
     @classmethod
     def load(cls, path: Path) -> Options:
@@ -38,4 +41,11 @@ class Options:
         level = raw.get("log_level", "info")
         if level not in LOG_LEVELS:
             raise ConfigError(f"Unknown log level: {level}")
-        return cls(level)
+        texts = {}
+        for name in ("contact", "ais_token"):
+            text = raw.get(name) or ""
+            # Both become part of a request, which has no room for other characters.
+            if not isinstance(text, str) or not (text.isascii() and text.isprintable()):
+                raise ConfigError(f"{name} has characters which are not allowed")
+            texts[name] = text.strip()
+        return cls(level, **texts)
