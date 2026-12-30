@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import replace
+import json
 import logging
 import math
 from typing import Any
@@ -12,7 +13,7 @@ from typing import Any
 import aiohttp
 
 from ..simulation.world import NAUTICAL_MILE, ZERO_CELSIUS, World, distance
-from .source import Addresses, State, Status
+from .source import SOURCE_ERRORS, Addresses, State, Status
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -34,6 +35,8 @@ _SEA = {
     "ocean_current_velocity,ocean_current_direction"
 }
 _KMH = 1 / 3.6
+# A real answer has a few hundred bytes.
+_MAX_ANSWER = 64 * 1024
 
 
 class _Task:
@@ -131,14 +134,15 @@ class Surroundings:
         else:
             query = {"latitude": latitude, "longitude": longitude, **parameters}
         try:
-            async with session.get(address, params=query, timeout=_TIMEOUT) as answer:
+            async with session.get(
+                address, params=query, timeout=_TIMEOUT, allow_redirects=False
+            ) as answer:
                 answer.raise_for_status()
-                data = None if answer.status == 204 else await answer.json()
+                data = None if answer.status == 204 else await _read(answer)
             if world.start != start or not self._is_wanted():
                 return
             found = use(data)
-        # An answer in another shape is an error of the source as well.
-        except (aiohttp.ClientError, TimeoutError, ValueError, TypeError) as err:
+        except SOURCE_ERRORS as err:
             _LOGGER.info("No answer from %s: %s", address, err or type(err).__name__)
             task.status.fail()
             return
@@ -180,6 +184,16 @@ class Surroundings:
         # Below the lowest tide is negative; the rest is land.
         self._world.sounding = -average if average is not None and average < 0 else None
         return self._world.sounding is not None
+
+
+async def _read(answer: aiohttp.ClientResponse) -> Any:
+    """Return the JSON of an answer, unless it is much too long."""
+    text = bytearray()
+    async for part in answer.content.iter_any():
+        text += part
+        if len(text) > _MAX_ANSWER:
+            raise ValueError("the answer is too long")
+    return json.loads(text)
 
 
 def _reader(data: Any) -> Callable[[str, float, float], float | None]:

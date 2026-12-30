@@ -8,7 +8,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping
 from dataclasses import replace
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 import json
 import logging
 import math
@@ -18,7 +18,7 @@ import aiohttp
 
 from ..simulation.traffic import RANGE, Report, Traffic
 from ..simulation.world import KNOT, NAUTICAL_MILE, Target, World, distance
-from .source import Addresses, State, Status
+from .source import SOURCE_ERRORS, Addresses, State, Status
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,7 +30,9 @@ _DEGREE = 60 * NAUTICAL_MILE
 _TIMEOUT = aiohttp.ClientTimeout(total=None, sock_connect=20, sock_read=90)
 # After this long without a connection, the simulated vessels return.
 _LOST_SECONDS = 300
-_BREATHE_EVENTS = 50
+_BREATHE_LINES = 100
+# The first answer also has vessels which left hours ago.
+_MAX_AGE = timedelta(minutes=30)
 _MAX_CREDITS = 6
 _REPORTS = {
     "PositionReport": Report.POSITION_A,
@@ -118,10 +120,9 @@ class AisReceiver:
             await stream
         except aiohttp.ClientResponseError as err:
             wait = (err.headers or {}).get("Retry-After", "")
-            self._fail(
-                f"{err.status} {err.message}", int(wait) if wait.isdigit() else 0
-            )
-        except (aiohttp.ClientError, TimeoutError, ValueError, TypeError) as err:
+            is_number = wait.isdecimal() and len(wait) < 10
+            self._fail(f"{err.status} {err.message}", int(wait) if is_number else 0)
+        except SOURCE_ERRORS as err:
             self._fail(str(err) or type(err).__name__, 0)
         finally:
             stream.cancel()
@@ -140,16 +141,19 @@ class AisReceiver:
             self.status.state = State.WAITING
         query = {"bbox": bounding_box(*place), "snapshot": "1"}
         async with session.get(
-            self._address, params=query, headers=self._headers, timeout=_TIMEOUT
+            self._address,
+            params=query,
+            headers=self._headers,
+            timeout=_TIMEOUT,
+            allow_redirects=False,
         ) as answer:
             answer.raise_for_status()
             count = 0
             async for line in answer.content:
-                if not line.startswith(b"data:"):
-                    continue
-                self._handle(json.loads(line[5:]))
+                if line.startswith(b"data:"):
+                    self._handle(json.loads(line[5:]))
                 count += 1
-                if count % _BREATHE_EVENTS == 0:
+                if count % _BREATHE_LINES == 0:
                     # The first answer is long; the bus must not wait for it.
                     await asyncio.sleep(0)
         raise aiohttp.ClientError("the stream ended")
@@ -168,8 +172,10 @@ class AisReceiver:
             return
         traffic = self._world.traffic
         try:
+            if _is_old(event, datetime.now(UTC)):
+                return
             ship = read_ship(event, report, traffic.find(event["mmsi"]))
-        except (KeyError, TypeError, ValueError, AttributeError) as err:
+        except (LookupError, AttributeError, *SOURCE_ERRORS) as err:
             _LOGGER.debug("Unreadable AIS message: %r", err)
             return
         if traffic.hear(ship, report, self._world, self._clock()):
@@ -191,6 +197,17 @@ def bounding_box(latitude: float, longitude: float) -> str:
     return ",".join(f"{corner:.3f}" for corner in corners)
 
 
+def _is_old(event: Mapping[str, Any], now: datetime) -> bool:
+    """Return whether the position is too old to be of use."""
+    text = event.get("position_at") or event.get("time")
+    if text is None:
+        return False
+    moment = datetime.fromisoformat(text)
+    if moment.tzinfo is None:
+        moment = moment.replace(tzinfo=UTC)
+    return now - moment > _MAX_AGE
+
+
 def read_ship(event: Mapping[str, Any], report: Report, known: Target | None) -> Target:
     """Return the vessel with the news of one message."""
     message = event["message"]
@@ -208,13 +225,16 @@ def read_ship(event: Mapping[str, Any], report: Report, known: Target | None) ->
         speed=None,
         real=True,
     )
-    ship = replace(
-        ship,
-        class_b=class_b,
-        latitude=_between(event["lat"], -90, 90),
-        longitude=_between(event["lon"], -180, 180),
-    )
-    if report in {Report.POSITION_A, Report.POSITION_B, Report.EXTENDED_B}:
+    ship = replace(ship, class_b=class_b)
+    moves = report in {Report.POSITION_A, Report.POSITION_B, Report.EXTENDED_B}
+    # The place with a name is one from before, so it does not move the vessel.
+    if moves or known is None:
+        ship = replace(
+            ship,
+            latitude=_between(event["lat"], -90, 90),
+            longitude=_between(event["lon"], -180, 180),
+        )
+    if moves:
         ship = replace(ship, **_movement(message))
     if report is Report.STATIC_A:
         ship = replace(ship, **_voyage(message), **_identity(message))
@@ -282,7 +302,7 @@ def _arrival(eta: Mapping[str, Any], today: date) -> tuple[int, int] | None:
         if (today - day).days > 183:
             day = day.replace(year=today.year + 1)
         hour, minute = _whole(eta["Hour"], 0, 23), _whole(eta["Minute"], 0, 59)
-    except KeyError, TypeError, ValueError:
+    except KeyError, TypeError, ValueError, OverflowError:
         return None
     return (day - _EPOCH).days, hour * 3600 + minute * 60
 

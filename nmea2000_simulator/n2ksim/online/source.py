@@ -7,8 +7,22 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
+import aiohttp
+
 _FIRST_RETRY_SECONDS = 60
 _MAX_RETRY_SECONDS = 900
+_MAX_WAIT_SECONDS = 3600
+
+# Everything an answer in an unexpected shape can cause: a number without end or
+# a text with endless brackets is an error of the source, not of this app.
+SOURCE_ERRORS = (
+    aiohttp.ClientError,
+    TimeoutError,
+    ValueError,
+    TypeError,
+    ArithmeticError,
+    RecursionError,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,7 +77,7 @@ class Status:
         self.state = State.ERROR
         delay = min(_FIRST_RETRY_SECONDS * 2**self._failures, _MAX_RETRY_SECONDS)
         self._failures = min(self._failures + 1, 10)
-        self.retry_at = self._clock() + max(delay, wait)
+        self.retry_at = self._clock() + max(delay, min(wait, _MAX_WAIT_SECONDS))
 
     def summary(self) -> dict[str, Any]:
         """Return what the web interface shows."""

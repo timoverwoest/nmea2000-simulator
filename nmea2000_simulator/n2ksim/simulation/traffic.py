@@ -64,12 +64,10 @@ class Traffic:
 
     def next_report(self) -> tuple[Target, Report] | None:
         """Return the report which waits longest."""
-        while self._waiting:
-            mmsi, report = next(iter(self._waiting))
-            if (ship := self._ships.get(mmsi)) is not None:
-                return ship, report
-            del self._waiting[mmsi, report]
-        return None
+        if not self._waiting:
+            return None
+        mmsi, report = next(iter(self._waiting))
+        return self._ships[mmsi], report
 
     def done(self, ship: Target, report: Report) -> None:
         """Remove a report which has been passed on."""
@@ -96,3 +94,5 @@ class Traffic:
     def _forget(self, mmsi: int) -> None:
         self._ships.pop(mmsi, None)
         self._heard.pop(mmsi, None)
+        for report in Report:
+            self._waiting.pop((mmsi, report), None)

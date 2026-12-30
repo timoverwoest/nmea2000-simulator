@@ -1,7 +1,7 @@
 """Live weather, sea, depth and AIS, from services which the test imitates."""
 
 import asyncio
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 import json
 import math
 
@@ -85,9 +85,15 @@ class Service:
         self.depth = {"avg": -21.5}
         self.events = [position(), static()]
         self.refusal = None
+        self.retry_after = "120"
+        self.target = None
 
     async def serve_weather(self, request):
         self.requests.append(request)
+        if self.target:
+            raise web.HTTPFound(self.target)
+        if isinstance(self.weather, bytes):
+            return web.Response(body=self.weather, content_type="application/json")
         return web.json_response({"current": self.weather})
 
     async def serve_sea(self, request):
@@ -103,11 +109,14 @@ class Service:
     async def serve_ais(self, request):
         self.requests.append(request)
         if self.refusal:
-            return web.Response(status=self.refusal, headers={"Retry-After": "120"})
+            return web.Response(
+                status=self.refusal, headers={"Retry-After": self.retry_after}
+            )
         response = web.StreamResponse()
         await response.prepare(request)
         for event in [{"type": "welcome"}, *self.events]:
-            await response.write(f"data: {json.dumps(event)}\n\n".encode())
+            text = event if isinstance(event, str) else json.dumps(event)
+            await response.write(f"data: {text}\n\n".encode())
         await response.write(b": still here\n\n")
         await asyncio.sleep(30)
         return response
@@ -221,6 +230,26 @@ async def test_unexpected_answer_is_an_error_and_nothing_more(service, start, an
     assert len(service.seen("/weather")) == 1
 
 
+@pytest.mark.parametrize(
+    "answer",
+    [b"[" * 60_000, b'{"current": "' + b"x" * 70_000 + b'"}', b"\xff"],
+    ids=["endless brackets", "too long", "no text"],
+)
+async def test_harmful_answer_does_not_stop_the_app(service, start, answer):
+    service.weather = answer
+    app = await start()
+    await until(lambda: app.online.summary()["weather"]["state"] == "error")
+    # The other sources go on.
+    await until(lambda: app.simulator.world.sounding)
+
+
+async def test_source_can_not_send_the_app_to_another_address(service, start):
+    service.target = service.addresses.sea + "?elsewhere=1"
+    app = await start()
+    await until(lambda: app.online.summary()["weather"]["state"] == "error")
+    assert not any("elsewhere" in str(item.url) for item in service.requests)
+
+
 async def test_another_position_asks_again(service, start):
     app = await start()
     world = app.simulator.world
@@ -297,6 +326,70 @@ async def test_unreadable_messages_are_skipped(service, start):
 
 
 # -- Parts ----------------------------------------------------------------
+
+
+async def test_harmful_ais_messages_do_not_stop_the_app(service, start):
+    huge = 10**400
+    service.events = [
+        position(Sog=huge),
+        static(Eta={"Month": huge, "Day": 1, "Hour": 1, "Minute": 1}),
+        position() | {"lat": huge},
+        position(222222222),
+        "[" * 60_000,
+    ]
+    app = await start()
+    await until(lambda: app.online.summary()["ais"]["state"] == "error")
+    traffic = app.simulator.world.traffic
+    assert traffic.find(222222222) is not None
+    # The last message is an error of the source, and the rest goes on.
+    await until(lambda: app.simulator.world.sounding)
+
+
+@pytest.mark.parametrize("wait", ["\u00b2", "9" * 5000, "soon"])
+async def test_strange_waiting_time_does_not_stop_the_app(service, start, wait):
+    service.refusal = 503
+    service.retry_after = wait
+    app = await start()
+    await until(lambda: app.online.summary()["ais"]["state"] == "error")
+    await until(lambda: app.simulator.world.sounding)
+
+
+async def test_ships_from_hours_ago_are_left_out(service, start):
+    now = datetime.now(UTC)
+    old = (now - timedelta(hours=3)).isoformat()
+    recent = (now - timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    service.events = [
+        position(111111111) | {"time": old},
+        static(222222222) | {"time": recent, "position_at": old},
+        position(333333333) | {"time": "yesterday"},
+        position(444444444) | {"time": recent},
+    ]
+    app = await start()
+    await until(lambda: app.simulator.world.traffic)
+    await asyncio.sleep(0.2)
+    traffic = app.simulator.world.traffic
+    assert [traffic.find(n * 111111111) is not None for n in range(1, 5)] == [
+        False,
+        False,
+        False,
+        True,
+    ]
+
+
+def test_name_does_not_move_a_ship():
+    known = read_ship(position(), Report.POSITION_A, None)
+    named = read_ship(static(lat=54.0), Report.STATIC_A, known)
+    assert (named.latitude, named.name) == (known.latitude, "INVENTED SHIP")
+
+
+def test_forgotten_ship_has_nothing_waiting():
+    world, traffic = World(), Traffic()
+    here = {"lat": world.latitude, "lon": world.longitude}
+    ship = read_ship(position(**here), Report.POSITION_A, None)
+    assert traffic.hear(ship, Report.POSITION_A, world, 0)
+    assert traffic.waiting == 1
+    traffic.expire(10_000)
+    assert (len(traffic), traffic.waiting, traffic.next_report()) == (0, 0, None)
 
 
 def test_every_kind_of_message_adds_to_the_ship():
@@ -401,6 +494,12 @@ def test_area_is_wide_enough_for_fifty_miles():
     assert north - 60 == pytest.approx(55 / 60, abs=0.01)
     assert (east - 5) * math.cos(math.radians(60)) == pytest.approx(55 / 60, abs=0.01)
     assert (south + north, west + east) == (120, 10)
+
+
+def test_source_can_not_ask_for_endless_patience():
+    status = Status(lambda: 0.0)
+    status.fail(10**9)
+    assert status.retry_at == 3600
 
 
 def test_time_and_turn_are_converted():

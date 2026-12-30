@@ -208,6 +208,9 @@ Onder **Verbindingen**, bij **Foutopsporing**:
 Dat zijn bij de voorbeeldboot ongeveer drie minuten verkeer, en op een volle bus ongeveer tien seconden.
 Het logboek staat alleen in het geheugen, dus een herstart wist het. De schakelaar onthoudt zijn stand.
 
+De positie van de gesimuleerde boot staat er ook in. Deel het bestand dus niet als je daar je eigen ligplaats
+hebt ingevuld.
+
 IP-adressen zijn vervangen door `<ip-1>`, `<ip-2>` enzovoort, en UDP-doelen door hun aantal. Een app op je
 telefoon kan wel zijn echte positie zenden; die staat dan in het bestand.
 
