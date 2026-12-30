@@ -6,6 +6,7 @@ import math
 import pytest
 
 from n2ksim.bus import SIMULATOR, BusEvent
+from n2ksim.gateway.aivdm import AisSentences
 from n2ksim.gateway.nmea0183 import Nmea0183, sentence
 from n2ksim.protocol.message import Message
 from n2ksim.protocol.transport import Fragmenter
@@ -126,6 +127,120 @@ def test_missing_values_give_no_sentence(convert):
     assert convert("129029:gnssPositionData") == []
 
 
+# -- AIS ------------------------------------------------------------------
+
+
+def _bits(sentences: bytes) -> str:
+    """Unpack the text of the sentences into bits."""
+    codes = []
+    for line in sentences.decode("ascii").splitlines():
+        payload = line.split(",")[5]
+        codes += [ord(letter) - (48 if letter < "`" else 56) for letter in payload]
+    return "".join(f"{code:06b}" for code in codes)
+
+
+def test_ais_position_equals_a_published_example():
+    # The well-known example of the gpsd documentation, up to the radio status.
+    example = b"!AIVDM,1,1,,B,177KQJ5000G?tO`K>RA1wUbN0TKH,0*5C"
+    result = AisSentences().convert(
+        129038,
+        {
+            "messageId": 1,
+            "userId": 477553000,
+            "navStatus": 5,
+            "rateOfTurn": 0,
+            "sog": 0,
+            "positionAccuracy": 0,
+            "longitude": -122.34583333,
+            "latitude": 47.58283333,
+            "cog": math.radians(51),
+            "heading": math.radians(181),
+            "timeStamp": 15,
+            "aisTransceiverInformation": 1,
+        },
+    )
+    assert result.startswith(b"!AIVDM,1,1,,B,")
+    assert _bits(result)[:149] == _bits(example)[:149]
+
+
+def test_long_ais_message_takes_two_sentences():
+    converter = AisSentences()
+    values = {
+        "userId": 123456789,
+        "name": "INVENTED",
+        "callsign": "TEST1",
+        "length": 100,
+        "beam": 16,
+        "positionReferenceFromBow": 80,
+        "positionReferenceFromStarboard": 10,
+        "etaDate": DAY,
+        "etaTime": 3 * 3600 + 240,
+        "draft": 6.5,
+    }
+    first = converter.convert(129794, values)
+    lines = first.decode().splitlines()
+    assert [line[:13] for line in lines] == ["!AIVDM,2,1,0,", "!AIVDM,2,2,0,"]
+    assert all(len(line) <= 80 for line in lines)
+    bits = _bits(first)
+    fields = [(240, 9), (249, 9), (258, 6), (264, 6), (274, 4), (278, 5), (283, 5)]
+    assert [int(bits[at : at + size], 2) for at, size in fields] == [
+        80,
+        20,
+        6,
+        10,
+        1,
+        1,
+        3,
+    ]
+    assert int(bits[294:302], 2) == 65
+    assert b"!AIVDM,2,1,1," in converter.convert(129794, values)
+
+
+@pytest.mark.parametrize(
+    ("pgn", "message", "size"),
+    [
+        (129038, 1, 168),
+        (129039, 18, 168),
+        (129040, 19, 312),
+        (129794, 5, 426),
+        (129809, 24, 168),
+        (129810, 24, 168),
+    ],
+)
+def test_ais_message_without_values(pgn, message, size):
+    result = AisSentences().convert(pgn, {"userId": 123456789})
+    bits = _bits(result)
+    # The text has whole characters of six bits.
+    assert len(bits) == size
+    assert int(bits[:6], 2) == message
+    assert int(bits[8:38], 2) == 123456789
+    if message in {1, 18, 19}:
+        start = 50 if message == 1 else 46
+        assert int(bits[start:][:10], 2) == 1023
+        assert int(bits[start + 11 :][:28], 2) == 181 * 600_000
+    assert AisSentences().convert(pgn, {}) == b""
+
+
+def test_own_vessel_is_told_apart():
+    own = {"userId": 123456789, "aisTransceiverInformation": 4}
+    assert AisSentences().convert(129039, own).startswith(b"!AIVDO,1,1,,,")
+
+
+async def test_app_on_a_phone_sees_every_vessel(application):
+    application.simulator.control({"profile": "example_boat"})
+    port = application.gateway.servers[0].port
+    reader, writer = await asyncio.open_connection("127.0.0.1", port)
+    wanted = {(target.mmsi, True) for target in application.simulator.world.targets}
+    async with asyncio.timeout(12):
+        while wanted:
+            line = await reader.readline()
+            if line.startswith(b"!AIVDM"):
+                bits = _bits(line) if line.split(b",")[2] == b"1" else ""
+                is_position = bits[:6] in {"000001", "010010"}
+                wanted.discard((int(bits[8:38] or "0", 2), is_position))
+    writer.close()
+
+
 async def test_app_on_a_phone_gets_valid_sentences(application):
     application.simulator.control({"profile": "example_boat"})
     port = application.gateway.servers[0].port
@@ -135,6 +250,8 @@ async def test_app_on_a_phone_gets_valid_sentences(application):
     async with asyncio.timeout(8):
         while wanted:
             line = (await reader.readline()).decode("ascii")
+            if line.startswith("!"):
+                continue
             body = line[3:].split("*")[0]
             assert sentence(body).decode("ascii") == line
             wanted.discard(body[:3])

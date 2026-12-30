@@ -33,7 +33,8 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   past ze toe op een draaiende server. De poorten in de container liggen vast, omdat Home Assistant ze
   publiceert.
 - **NMEA 0183 is een formaat als elk ander.** `gateway/nmea0183.py` onthoudt recente waarden, omdat een
-  zin zoals RMC uit meer PGN's bestaat.
+  zin zoals RMC uit meer PGN's bestaat. AIS gaat via `gateway/aivdm.py`, bericht voor bericht en zonder
+  tijdslimiet: elk bericht gaat over een ander schip.
 - **Een trage client houdt niets op.** Elke client heeft een eigen wachtrij; is die vol, dan
   vervallen berichten en loopt de teller "Gemist" op.
 - **De bus is een kabel.** `bus.py` rekent per frame uit hoe lang het onderweg is bij 250 kbit/s. Het

@@ -18,3 +18,6 @@ docs/images/*.png
 
 # Verzonnen UDP-doel in tests.
 tests/test_web.py :: ^localhost:2000$
+# The public AIS example of the gpsd documentation, near Seattle.
+tests/test_nmea0183.py :: ^.{0,3}longitude.{0,5}-122\.34583333$
+tests/test_nmea0183.py :: ^.{0,3}latitude.{0,5}47\.58283333$

@@ -17,6 +17,7 @@ from ..protocol.codec import Codec, CodecError
 from ..protocol.database import PgnDatabase
 from ..protocol.message import Message
 from ..protocol.transport import PacketTypeLookup
+from .aivdm import AisSentences
 from .formats import StreamDecoder, WireFormat
 
 _TALKER = "YD"
@@ -55,6 +56,7 @@ class Nmea0183(WireFormat):
         self._values: dict[str, tuple[float, Any]] = {}
         self._sent: dict[str, float] = {}
         self._now = 0.0
+        self._ais = AisSentences()
         self._handlers: dict[int, Callable[[Mapping[str, Any]], list[str]]] = {
             126992: self._time,
             127245: self._rudder,
@@ -77,13 +79,17 @@ class Nmea0183(WireFormat):
     def encode(self, event: BusEvent, *, echo: bool = False) -> bytes:
         message = event.message
         handler = self._handlers.get(message.pgn)
-        if handler is None:
+        is_ais = self._ais.handles(message.pgn)
+        if handler is None and not is_ais:
             return b""
         definition = self._database.identify(message.pgn, message.data)
         try:
             values = self._codec.decode(definition, message.data)
         except CodecError:
             return b""
+        if handler is None:
+            # Every report is about another vessel, so none of them waits.
+            return self._ais.convert(message.pgn, values)
         self._now = event.timestamp
         return b"".join(
             sentence(body) for body in handler(values) if self._is_due(body)

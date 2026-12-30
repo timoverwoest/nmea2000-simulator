@@ -10,6 +10,8 @@
   voor de positie van de gesimuleerde boot. De golven laten de boot rollen, stampen en rijzen.
 - **Echte schepen.** De AIS-ontvanger geeft schepen binnen 50 zeemijl door, van Open Waters AIS. Vul daarvoor
   eerst een contactadres in bij de configuratie van de app.
+- **AIS voor apps op telefoon of tablet.** De gateway zet schepen om naar NMEA 0183 (`!AIVDM`), zoals een echte
+  YDWG-02.
 - **Startpositie instelbaar.** De boot begint op de plek die je kiest, ook na een herstart.
 - **Raymarine AIS700 in de voorbeeldboot.** Met AIS en een eigen gps, dus een tweede bron voor de positie.
 - **Let op bij het bijwerken:** echt weer, zee en diepte staan aan. Zolang zenden aan staat, gaat de

@@ -496,6 +496,8 @@ def _position_report(target: Target, message: int) -> Values:
         "trueHeading": target.heading if target.real else target.course,
         "rateOfTurn": target.rate_of_turn,
         "navStatus": target.nav_status,
+        # Not available: only ships on inland waters use it.
+        "specialManeuverIndicator": 0,
     }
 
 
@@ -509,6 +511,8 @@ def _static(target: Target, message: int) -> Values:
         "typeOfShip": target.ship_type,
         "length": target.length,
         "beam": target.beam,
+        # Real vessels: undefined, because the source is not asked for it.
+        "gnssType": 0 if target.real else 1,
         "positionReferenceFromStarboard": target.starboard
         if target.real or target.beam is None
         else target.beam / 2,
@@ -530,7 +534,6 @@ def _voyage(target: Target) -> Values:
         "etaTime": time,
         "draft": target.draft,
         "destination": target.destination,
-        "gnssType": 1,
     }
 
 

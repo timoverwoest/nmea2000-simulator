@@ -89,8 +89,8 @@ van die server.
 
 **NMEA 0183** gaat alleen naar de app toe. Een route of stuuropdracht van een app komt dus niet op het
 gesimuleerde netwerk. De app maakt RMC, GGA, GLL, VTG, ZDA, HDG, HDM, HDT, ROT, RSA, VHW, DPT, DBT, VLW,
-MWV, MWD en MTW, hooguit eenmaal per seconde. AIS en motorgegevens zitten er niet bij: een app via NMEA 0183
-ziet de schepen dus niet, Signal K via RAW wel.
+MWV, MWD en MTW, hooguit eenmaal per seconde. Schepen gaan als `!AIVDM` naar de app, zoals de echte YDWG-02
+dat doet. Motorgegevens zitten er niet bij.
 
 Onder **Verbindingen** zie je meteen of een server verbonden is, en of er berichten gemist zijn.
 Een server die via Signal K én rechtstreeks verbindt, krijgt alles dubbel.

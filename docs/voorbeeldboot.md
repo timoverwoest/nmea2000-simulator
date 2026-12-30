@@ -116,6 +116,8 @@ Volgens de handleiding (firmware 1.71, maart 2024):
   heeft server 2 al op RAW staan;
 - hooguit drie TCP-verbindingen per server;
 - welke PGN's tot welke NMEA 0183-zinnen leiden, met `YD` als afzender en berekende ware wind;
+- hij zet ook AIS om, als `!AIVDM` of `!AIVDO`: 129038 tot en met 129041, 129793, 129794, 129798, 129802, 129809
+  en 129810. De simulator doet dat voor schepen (129038, 129039, 129040, 129794, 129809 en 129810);
 - hij is zelf ook een apparaat op het netwerk en zendt 59392, 60928, 126464 en 126996.
 
 De simulator maakt alleen de gangbare zinnen en neemt geen NMEA 0183 aan. Zie
@@ -147,6 +149,7 @@ simulator doet dat standaard niet.
 - **Aanname:** de positie staat op naam van de Vulcan zelf. De plotter kan zijn gps ook als een apart
   apparaat op het netwerk tonen.
 - **Aanname:** de apparaatklasse en -functie van de YDWG-02; de handleiding noemt ze niet.
+- **Aanname:** AIS-zinnen beginnen met `!AI` en niet met `!YD`; zo staat het in een voorbeeld in de handleiding.
 - **Aanname:** elke NMEA 0183-zin hooguit eenmaal per seconde; de handleiding noemt geen interval.
 - **Aanname:** een andere server ziet wat een server via de YDWG-02 zendt; de handleiding zegt er niets
   over.
