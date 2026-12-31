@@ -111,7 +111,7 @@ const vectors = (boat, center) => {
 const createTiles = () => {
   const layers = LAYERS.map((name) => ({
     name,
-    element: h("div", { className: `layer ${name}` }),
+    element: h("div", { className: "layer" }),
     images: new Map(),
   }));
   const broken = new Set();
