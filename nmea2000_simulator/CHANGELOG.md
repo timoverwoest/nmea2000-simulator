@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.7.0 - 2026-12-31
+
+- **Meetfouten van de sensoren.** Windmeter, log, kompas en hellingsensor kunnen verkeerd meten: elf fouten, elk apart
+  in te stellen. Zo test je of een server zoals Signal K ze goed corrigeert. Standaard staan ze uit, en de boot vaart er
+  niet anders door.
+- **Jacht.** Een nieuw tabblad met de afmetingen van het jacht, standaard een Beneteau First 36.7. Ze bepalen onder
+  meer helling, verlijering en snelheid. Die zijn daardoor anders dan in 0.6.0, ook zonder meetfouten.
+- **Grafieken.** De polar rondom, met de boot en de beste hoeken, en helling en verlijering per windsnelheid.
+- **Vergelijken.** Een tabel zet de werkelijkheid, de sensor en wat een server terugstuurt naast elkaar.
+- **Importeren en exporteren.** Afmetingen, meetfouten en polar gaan samen in een JSON-bestand.
+- **Kaart hersteld.** De kaart van OpenStreetMap was sinds 0.5.0 onzichtbaar; alleen de zeetekens waren te zien.
+- **Beveiliging.** Alle Python-pakketten staan vast op een versie zonder bekende kwetsbaarheden. Een andere website kan
+  niets wijzigen of live meelezen.
+- **Stabiliteit.** Een ander scenario kiezen geeft geen schok meer in helling en wind.
+
 ## 0.6.0 - 2026-12-30
 
 - **Ontvangen waarden bij Boot.** Zendt een server of app waarden van de boot, zoals Signal K, dan staan ze bij de
