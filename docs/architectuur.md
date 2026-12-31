@@ -67,6 +67,11 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 - **Uitrusting als gegevens.** `profiles.py` beschrijft apparaten en hun PGN's; de rest van de
   code kent geen merken. De voorbeeldboot is een JSON-bestand in hetzelfde formaat als de import en export, en
   `boat.py` controleert alle drie op dezelfde manier. Een wijziging zendt altijd de hele boot.
+- **Meetfouten zitten tussen de boot en de berichten.** `World` kent alleen de waarheid. `sensors.py` maakt daar de
+  meting van, voor de berichten, de logstand en de webinterface. Zo kan een fout de vaart niet veranderen.
+- **De fouten volgen uit de natuurkunde,** niet uit de formules van een plugin. Anders bleef een fout in zo'n formule
+  onzichtbaar.
+- **Jacht en instrumenten zijn twee bestanden.** `yacht.py` beschrijft de romp en de fouten, `boat.py` de apparaten.
 - **Wat iemand zendt, hoort bij het apparaat.** Twee apparaten kunnen van hetzelfde PGN een ander deel zenden,
   zoals water- en luchttemperatuur.
 - **Het roer stuurt.** De draaisnelheid volgt uit snelheid maal roerhoek, gedeeld door de bootlengte, met een

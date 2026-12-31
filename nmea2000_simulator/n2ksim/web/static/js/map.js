@@ -1,7 +1,7 @@
 // A sea chart with the boat, its vectors and the vessels around it. The images come from
 // the app itself, which gets them from OpenStreetMap and OpenSeaMap.
 import { knots } from "./boat.js";
-import { h, setText } from "./dom.js";
+import { h, setText, svg } from "./dom.js";
 import { number, t } from "./i18n.js";
 import { createSource } from "./source.js";
 
@@ -38,15 +38,6 @@ const follow = ({ latitude, longitude }) => {
   trackTime = Date.now();
   track.push([latitude, longitude]);
   if (track.length > TRACK_POINTS) track.shift();
-};
-
-const svg = (tag, attributes = {}, ...children) => {
-  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
-  for (const [name, value] of Object.entries(attributes)) {
-    element.setAttribute(name, value);
-  }
-  element.append(...children);
-  return element;
 };
 
 // Web Mercator: the world as a square of pixels, with the north at the top.

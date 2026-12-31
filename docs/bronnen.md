@@ -46,4 +46,17 @@ Wat nog een aanname is, staat bij [de voorbeeldboot](voorbeeldboot.md).
 | Kaartbeelden en gebruiksregels: naam van de app, zeven dagen bewaren, bronvermelding | [Tile Usage Policy van OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) |
 | Zeetekens; de beelden vallen onder CC BY-SA. Eigen gebruiksregels zijn niet gevonden, dus gelden die van OpenStreetMap ook hiervoor | [OpenSeaMap op de wiki van OpenStreetMap](https://wiki.openstreetmap.org/wiki/OpenSeaMap) |
 | Hoe de windrichting draait: 4° over minuten en 2,5° in vlagen (standaardafwijking), hooguit 15° | aanname; niet vergeleken met metingen |
-| Hoe snel de boot draait | aanname: eigen model van een jacht van 11 meter, niet vergeleken met metingen |
+| Hoe snel de boot draait | aanname: eigen model met de romplengte, niet vergeleken met metingen |
+
+## Jacht en meetfouten
+
+Gelezen op 2026-12-31.
+
+| Onderwerp | Bron |
+| --- | --- |
+| Afmetingen van de First 36.7: waterlijn, breedte, diepgang, waterverplaatsing, zeiloppervlak | [boat-specs.com](https://boat-specs.com), [boats.com](https://www.boats.com), [Practical Sailor](https://www.practical-sailor.com) en [Good Old Boat](https://goodoldboat.com/saildata); de bronnen verschillen iets |
+| Verlijering = factor × helling ÷ snelheid² | [Starpath](https://www.starpath.com/calc/WindCor.html) en [Sailboat Instruments](https://sailboatinstruments.blogspot.com) |
+| Welke fouten Signal K corrigeert | broncode van [Advanced Wind](https://github.com/Asw1n/advancedwind) 2.11.0 en [Speed and Current](https://github.com/Asw1n/speedandcurrent) 2.6.0 |
+| Teken van de trim: positief is boeg omhoog | [Signal K-schema](https://github.com/SignalK/specification), `navigation.attitude` |
+| Metacenterhoogte 1,07 m, verlijeringsfactor 9, aangrijpingspunten van zeil en kiel | aanname; geen meetgegevens gevonden |
+| Hoogte van de windmeter 16,5 m | schatting |

@@ -8,11 +8,13 @@ import { createLinks } from "./links.js";
 import { createOverview } from "./overview.js";
 import { createReceive } from "./receive.js";
 import { createSend } from "./send.js";
+import { createYacht } from "./yacht.js";
 
 const VIEWS = [
   ["overview", createOverview],
   ["chart", createChart],
   ["instruments", createEquipment],
+  ["yacht", createYacht],
   ["send", createSend],
   ["receive", createReceive],
   ["connections", createConnections],

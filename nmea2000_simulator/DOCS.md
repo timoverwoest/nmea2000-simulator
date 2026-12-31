@@ -109,6 +109,7 @@ beschrijving van Canboat.
     schijnbare wind; ware wind moet de server zelf berekenen.
 - **Kaart:** de boot op een zeekaart, met alle verzonden en ontvangen gegevens.
 - **Instrumenten:** de voorbeeldboot aanpassen, importeren en exporteren.
+- **Jacht:** de afmetingen, de polar, de meetfouten van de sensoren, en grafieken daarvan.
 - **Zenden:** alle PGN's, met zoeken en filteren. Per PGN zet je het zenden aan of uit, en stel je
   het interval in. Klik op de naam om velden vast te zetten, of om het hele bereik te doorlopen.
   Onderaan zend je je eigen bytes.
@@ -261,7 +262,8 @@ niet, dan verandert er niets en zegt de app wat er mis is. **Voorbeeldboot herst
 | `only` | welke meting, bijvoorbeeld `reference` 2 voor alleen schijnbare wind |
 | `fixed` | velden met een vaste waarde; `null` is "niet beschikbaar" |
 
-`only` en `fixed` stel je alleen in het bestand in. De polar, de positie en wat je onder **Zenden** hebt
+`only` en `fixed` stel je alleen in het bestand in. De afmetingen, de meetfouten en de polar staan in een
+[eigen bestand](#het-jacht-importeren-en-exporteren). De positie en wat je onder **Zenden** hebt
 gewijzigd, staan er niet in.
 
 ## Zeilen met een polar
@@ -286,6 +288,93 @@ boven de hoogste windsnelheid geldt de laatste kolom.
   variatie 5 geeft 85 tot 95% van de polar. Ze verandert geleidelijk, zoals bij een echte bemanning.
 
 De polar werkt alleen in het scenario *Zeilen*. Hij blijft op je Home Assistant staan.
+
+Het tabblad **Jacht** tekent de polar: een lijn per windsnelheid, de lijn van de wind van nu, de boot, en de
+beste hoeken aan de wind en voor de wind. De app zoekt die hoeken per halve graad.
+
+## Het jacht
+
+Op het tabblad **Jacht** staan de afmetingen. De standaard is een Beneteau First 36.7 met diepe kiel.
+
+| Gegeven | Wat de simulator ermee doet |
+| --- | --- |
+| Romplengte en breedte | hoe snel de boot draait; ook in het AIS-bericht van het eigen schip |
+| Lengte van de waterlijn | rompsnelheid, en daarmee de snelheid op de motor en zonder polar |
+| Waterverplaatsing | hoe ver de boot helt, en hoe snel hij op de wind reageert |
+| Zeiloppervlak, diepgang en stabiliteit | hoe ver de boot helt |
+| Helling waarbij de bemanning reeft | de grootste helling; dicht daarbij neemt de helling steeds minder toe |
+| Verlijeringsfactor | verlijering = factor × helling ÷ snelheid², in graden en knopen |
+| Windmeter boven het water | invloed van de mast op de windmeting, en het aangrijpingspunt van de zeilen |
+
+De **stabiliteit** (metacenterhoogte) en de **verlijeringsfactor** staan niet in de gegevens van de werf. De
+standaardwaarden zijn schattingen: ze geven een geloofwaardige helling en 4 tot 5 graden verlijering aan de wind. De
+grafiek **Helling en verlijering aan de wind** laat meteen zien wat een wijziging doet.
+
+### Het jacht importeren en exporteren
+
+**Exporteren** geeft een JSON-bestand met de afmetingen, de meetfouten en de polar. Wat je in een bestand weglaat,
+krijgt bij **Importeren** de standaardwaarde. Alleen de polar blijft dan zoals hij was; `"polar": null` haalt hem weg.
+
+```json
+{
+  "format": "nmea2000-simulator-yacht",
+  "version": 1,
+  "name": "Beneteau First 36.7",
+  "design": { "displacement": 5870, "sail_area": 77.4, "sensor_height": 16.5 },
+  "errors": { "wind_angle": { "enabled": true, "offset": 3 } },
+  "polar": { "name": "mijn-polar.csv", "text": "twa/tws;6;10\n0;0;0\n90;5;7\n" }
+}
+```
+
+## Meetfouten van de sensoren
+
+Echte sensoren meten niet perfect. Op het tabblad **Jacht** zet je per sensor fouten aan. Ze veranderen alleen wat
+de sensor zendt, niet hoe de boot vaart. Na de installatie staan ze uit.
+
+| Fout | Wat de sensor zendt |
+| --- | --- |
+| Scheve windvaan | een vaste afwijking van de schijnbare windhoek |
+| Verkeerde windsnelheid | een percentage te veel of te weinig |
+| Onrustige windmeter | een willekeurige afwijking per meting; je stelt de standaardafwijking in |
+| Helling van de mast | te weinig wind: opzij × cos(helling), vooruit × cos(trim) |
+| Beweging van de mast | extra wind door slingeren en stampen: draaisnelheid × hoogte van de windmeter |
+| Upwash | een grotere windhoek: (lijn × hoek + afwijking) × cos(hoek), gelijk over beide boegen |
+| Windgradiënt | meer wind dan op 10 meter: (hoogte ÷ 10) tot de macht van de exponent |
+| Afwijkend log | een vast percentage, een percentage per 10° helling, en een verschil tussen de boegen |
+| Vastgelopen log | precies nul, ook in de afgelegde afstand |
+| Afwijkend kompas | een vaste afwijking, en een die met de sinus van de koers verandert |
+| Scheve hellingsensor | een vaste afwijking van helling en trim, bij alle instrumenten die ze zenden |
+
+Bij **Boot** blijft de echte waarde staan, met daaronder wat de sensor zendt. De ware wind in PGN 130306 blijft ook
+de echte; de voorbeeldboot zendt die niet.
+
+### Meetfouten testen met Signal K
+
+De tabel **Werkelijkheid, sensor en server** toont drie waarden naast elkaar, met het verschil. Zet één fout tegelijk
+aan, wacht tot de server zijn gemiddelden heeft bijgewerkt, en kijk of de ontvangen waarde naar de werkelijkheid gaat.
+
+| Fout in de simulator | Instelling in Signal K |
+| --- | --- |
+| Scheve windvaan | Advanced Wind, *Misalignment*, dezelfde hoek |
+| Helling van de mast | Advanced Wind, *Mast Heel* |
+| Beweging van de mast | Advanced Wind, *Mast Movement*, dezelfde hoogte |
+| Upwash | Advanced Wind, *Upwash*, dezelfde *slope* en *offset* |
+| Windgradiënt | Advanced Wind, *Height*, dezelfde hoogte en exponent |
+| Afwijkend log | Speed and Current, *Update Correction Table*, met een nieuwe tabel |
+| Vastgelopen log | Speed and Current, *Groundspeed Fallback* |
+
+Let op bij het vergelijken:
+
+- **Zet een correctie uit als de fout uit staat.** Anders corrigeert de plugin iets wat er niet is.
+- **Leeway** in Advanced Wind geeft de windhoek ten opzichte van de koers door het water, niet van de boeg. De ware
+  windhoek verschilt dan de verlijering, 4 tot 5 graden aan de wind.
+- **Beweging van de mast:** Advanced Wind 2.11.0 trekt volgens de broncode de beweging door stampen af met hetzelfde
+  teken als de trim. Komt de boeg omhoog, dan gaat de masttop juist naar achteren. De fout door stampen wordt zo groter;
+  die door slingeren verdwijnt wel.
+- **Upwash:** diezelfde versie telt de *offset* over beide boegen dezelfde kant op. Met wind over stuurboord klopt de
+  correctie, over bakboord niet.
+- **Speed and Current** ziet stroming aan voor een fout van het log. Vaar daarom ook dezelfde koers terug, of zet
+  **Echt weer, zee, getij en diepte** uit: dan is de stroming vast 0,3 knoop.
 
 ## Positie en live gegevens
 

@@ -19,6 +19,10 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `PUT /api/boat` | de hele boot, in het formaat van het JSON-bestand |
 | `DELETE /api/boat` | de standaard voorbeeldboot |
 | `GET /api/boat/file` | de boot als bestand |
+| `GET /api/yacht` | het jacht, of het is gewijzigd, de grenzen, de polar als tabel, en helling en verlijering aan de wind |
+| `PUT /api/yacht` | het hele jacht, in het formaat van het JSON-bestand; zonder `polar` blijft de polar, `null` haalt hem weg |
+| `DELETE /api/yacht` | het standaardjacht zonder meetfouten; de polar blijft |
+| `GET /api/yacht/file` | het jacht met de polar als bestand |
 | `GET /api/ships` | de 300 dichtstbijzijnde schepen |
 | `GET /api/tiles/{map\|seamark}/{z}/{x}/{y}` | een stuk zeekaart, zoom 3 tot 18; status 503 als de zeekaart uitstaat |
 | `PATCH /api/gateway/servers/{1-3}` | `enabled`, `protocol`, `direction`, `max_clients` (1 tot 10) |
@@ -67,4 +71,5 @@ Een wijziging geldt helemaal of niet: is één waarde ongeldig, dan verandert er
 (`internet`). Verzonden berichten in `/api/streams` en `/api/history` hebben dezelfde twee sleutels.
 
 `received` in de status geeft per waarde wat andere apparaten de laatste tien seconden zonden: een lijst met
-`address` en `values`, in dezelfde eenheden als `boat`.
+`address` en `values`, in dezelfde eenheden als `boat`. `measured` bevat per tegel wat een sensor met een meetfout
+zendt; zonder fouten is het leeg.

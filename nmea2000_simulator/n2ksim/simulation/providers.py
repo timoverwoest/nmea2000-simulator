@@ -12,6 +12,7 @@ import math
 from typing import Any
 
 from ..protocol.codec import Values
+from . import sensors
 from .synthesis import utc_date_time
 from .world import (
     FULL_CIRCLE,
@@ -60,7 +61,7 @@ def _heading(world: World) -> list[Values]:
     return [
         {
             "sid": _sid(world),
-            "heading": wrap(world.magnetic_heading + world.noise(0.003)),
+            "heading": wrap(sensors.compass(world) + world.noise(0.003)),
             "deviation": world.deviation,
             "variation": world.variation,
             "reference": MAGNETIC,
@@ -69,18 +70,20 @@ def _heading(world: World) -> list[Values]:
 
 
 def _attitude(world: World) -> list[Values]:
+    roll, pitch = sensors.attitude(world)
     return [
         {
             "sid": _sid(world),
             "yaw": angle_between(0, world.heading),
-            "pitch": world.pitch,
-            "roll": world.roll,
+            "pitch": pitch,
+            "roll": roll,
         }
     ]
 
 
 def _wind(world: World) -> list[Values]:
-    speed, angle = world.apparent_wind
+    # The true wind stays the real one, to compare a calculation with.
+    speed, angle = sensors.wind(world)
     return [
         {
             "sid": _sid(world),
@@ -288,11 +291,18 @@ def _switches(world: World) -> list[Values]:
     return [values]
 
 
+def _log(world: World) -> float:
+    speed = sensors.log_speed(world)
+    # A wheel which is stuck does not even tremble.
+    stuck = world.yacht.errors.log_stuck.enabled
+    return 0 if stuck else max(0, speed + world.noise(0.03))
+
+
 def _speed(world: World) -> list[Values]:
     return [
         {
             "sid": _sid(world),
-            "speedWaterReferenced": max(0, world.speed_water + world.noise(0.03)),
+            "speedWaterReferenced": _log(world),
             "speedGroundReferenced": world.speed_ground,
             "speedWaterReferencedType": 0,
             "speedDirection": 0,
@@ -652,15 +662,15 @@ PROVIDERS: Mapping[str, Provider] = {
             "cogReference": TRUE,
             "cog": w.course,
             "sog": w.speed_ground,
-            "heading": w.heading,
-            "speedThroughWater": w.speed_water,
+            "heading": wrap(sensors.compass(w) + w.variation + w.deviation),
+            "speedThroughWater": sensors.log_speed(w),
             "set": w.current_set,
             "drift": w.current_drift,
         }
     ),
     "vesselSpeedComponents": _one(
         lambda w: {
-            "longitudinalSpeedWaterReferenced": w.speed_water,
+            "longitudinalSpeedWaterReferenced": sensors.log_speed(w),
             "transverseSpeedWaterReferenced": w.speed_water * math.tan(w.leeway),
             "longitudinalSpeedGroundReferenced": w.speed_ground
             * math.cos(w.course - w.heading),

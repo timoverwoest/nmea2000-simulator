@@ -28,12 +28,15 @@ from ..protocol.database import FieldDef, PgnDatabase, PgnDef
 from ..protocol.describe import describe
 from ..protocol.message import BROADCAST, Message
 from ..protocol.transport import FAST_PACKET_MAX, FRAME_SIZE, PacketType
+from ..simulation import sensors
 from ..simulation.boat import generic_instruments
 from ..simulation.catalog import Category, Entry
+from ..simulation.performance import polar_table, upwind
 from ..simulation.polar import Polar
 from ..simulation.profiles import PROFILE_KEYS
 from ..simulation.simulator import Simulator
 from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario, Steering, distance
+from ..simulation.yacht import Yacht, limits
 from ..store import Store
 from ..watchdog import MAX_CPU_PERCENT, Watchdog
 
@@ -50,7 +53,7 @@ _MAX_EXAMPLES = 5
 # More vessels would only make the map slow.
 _MAX_SHIPS = 300
 # Too long for the log, or not meant for a file to share.
-_PRIVATE = {"targets", "text", "instruments", "vessel"}
+_PRIVATE = {"targets", "text", "instruments", "vessel", "polar"}
 # Home Assistant ends the app when stopping takes longer than ten seconds.
 _CLOSE_SECONDS = 2
 _EMPTY_TILE = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'
@@ -125,6 +128,10 @@ class WebServer:
                 web.put("/api/boat", self._change_boat),
                 web.delete("/api/boat", self._restore_boat),
                 web.get("/api/boat/file", self._download_boat),
+                web.get("/api/yacht", self._yacht),
+                web.put("/api/yacht", self._change_yacht),
+                web.delete("/api/yacht", self._restore_yacht),
+                web.get("/api/yacht/file", self._download_yacht),
                 web.get("/api/ships", self._ships),
                 web.get(
                     r"/api/tiles/{layer}/{z:\d{1,2}}/{x:\d{1,6}}/{y:\d{1,6}}",
@@ -266,6 +273,8 @@ class WebServer:
             },
             "sources": self._simulator.sources.values(),
             "received": self._simulator.received.values(),
+            # Only what a sensor measures wrongly, because the user wants that.
+            "measured": sensors.readings(world),
             "polar": None
             if polar is None
             else {
@@ -421,11 +430,7 @@ class WebServer:
         return web.json_response(self._simulator.controls())
 
     async def _change_polar(self, request: web.Request) -> web.Response:
-        body = await _body(request)
-        name, text = body.get("name"), body.get("text")
-        if not isinstance(name, str) or not isinstance(text, str):
-            raise InputError("name and text must be texts")
-        self._simulator.set_polar(Polar(name, text))
+        self._simulator.set_polar(_polar(await _body(request)))
         self._store.schedule()
         return web.json_response({})
 
@@ -463,13 +468,46 @@ class WebServer:
         return web.json_response(self._simulator.boat.data)
 
     async def _download_boat(self, _request: web.Request) -> web.Response:
+        return _file(self._simulator.boat.data, "nmea2000-boat.json")
+
+    async def _yacht(self, _request: web.Request) -> web.Response:
+        """Return the yacht, what can be changed, and how it should sail."""
+        world = self._simulator.world
         return web.json_response(
-            self._simulator.boat.data,
-            dumps=lambda data: json.dumps(data, indent=2, ensure_ascii=False) + "\n",
-            headers={
-                "Content-Disposition": 'attachment; filename="nmea2000-boat.json"'
-            },
+            {
+                "yacht": world.yacht.data,
+                "changed": world.yacht.data != Yacht().data,
+                "limits": limits(),
+                "polar": polar_table(world),
+                "upwind": upwind(world),
+            }
         )
+
+    async def _change_yacht(self, request: web.Request) -> web.Response:
+        body = await _body(request)
+        world = self._simulator.world
+        # Without this key, the polar diagram stays; null removes it.
+        polar = world.polar
+        if "polar" in body:
+            content = body.pop("polar")
+            polar = None if content is None else _polar(content)
+        yacht = Yacht(body)
+        self._simulator.set_yacht(yacht)
+        self._simulator.set_polar(polar)
+        self._store.schedule()
+        return web.json_response(yacht.data)
+
+    async def _restore_yacht(self, _request: web.Request) -> web.Response:
+        """Return to the default yacht with perfect sensors, and keep the polar."""
+        self._simulator.set_yacht(Yacht())
+        self._store.schedule()
+        return web.json_response(self._simulator.world.yacht.data)
+
+    async def _download_yacht(self, _request: web.Request) -> web.Response:
+        world = self._simulator.world
+        polar = world.polar
+        content = None if polar is None else {"name": polar.name, "text": polar.text}
+        return _file({**world.yacht.data, "polar": content}, "nmea2000-yacht.json")
 
     async def _ships(self, _request: web.Request) -> web.Response:
         """Return the nearest vessels."""
@@ -638,6 +676,24 @@ async def _errors(request: web.Request, handler: Handler) -> web.StreamResponse:
     except ValueError as err:
         _LOGGER.debug("Refused: %s", err)
         return web.json_response({"error": str(err)}, status=400)
+
+
+def _polar(content: Any) -> Polar:
+    if not isinstance(content, dict):
+        raise InputError("polar must be an object")
+    name, text = content.get("name"), content.get("text")
+    if not isinstance(name, str) or not isinstance(text, str):
+        raise InputError("name and text must be texts")
+    return Polar(name, text)
+
+
+def _file(data: dict[str, Any], name: str) -> web.Response:
+    """Return data as a file which is easy to read and to change."""
+    return web.json_response(
+        data,
+        dumps=lambda content: json.dumps(content, indent=2, ensure_ascii=False) + "\n",
+        headers={"Content-Disposition": f'attachment; filename="{name}"'},
+    )
 
 
 async def _body(request: web.Request) -> dict[str, Any]:

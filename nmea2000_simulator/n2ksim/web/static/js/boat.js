@@ -115,6 +115,22 @@ const createReceived = () => {
   return { element, update };
 };
 
+// The value which a sensor with an error sends.
+const createMeasured = () => {
+  const value = h("span", { className: "received-value" });
+  const element = h(
+    "dd",
+    { className: "origin", hidden: true },
+    value,
+    h("span", { className: "badge source sent" }, t("with_error"))
+  );
+  const update = (values, format) => {
+    element.hidden = !values;
+    if (values) setText(value, format(values));
+  };
+  return { element, update };
+};
+
 // Values of the boat, each with where it comes from and what others say about it.
 export const boatTiles = (specification) => {
   const { list, update: updateValues } = tiles(specification);
@@ -122,20 +138,25 @@ export const boatTiles = (specification) => {
   const sources = specification.map(([key, format], index) => {
     const source = createSource();
     const element = list.children[index];
+    const measured = createMeasured();
     const others = Array.from({ length: MAX_SENDERS }, createReceived);
     element.append(
       h("dd", { className: "origin" }, source.element),
+      measured.element,
       ...others.map((other) => other.element)
     );
-    return { key, format, element, source, others };
+    return { key, format, element, source, measured, others };
   });
   const note = h("p", { className: "hint", hidden: true });
-  const update = ({ boat, sources: found, received, controls }) => {
+  const update = ({ boat, sources: found, received, measured, controls }) => {
     updateValues(boat);
-    for (const { key, format, element, source, others } of sources) {
+    for (const row of sources) {
+      const { key, format, element, source, others } = row;
       const own = found[key] ?? { sent: [], internet: false };
       const items = received[key] ?? [];
       source.update(own);
+      // Only what an instrument sends can be wrong on the network.
+      row.measured.update(own.sent.length ? measured[key] : null, format);
       // What the simulator only calculates is not shown as a value of the boat when
       // another device sends the real one.
       const isKnown = own.sent.length > 0 || own.internet || essential.has(key);

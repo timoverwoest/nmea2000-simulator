@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable, Mapping, Sequence
 import contextlib
+from dataclasses import replace
 import heapq
 import logging
 import math
@@ -26,6 +27,7 @@ from .received import Received
 from .sources import Sources
 from .synthesis import Mode
 from .world import KNOT, SWITCH_COUNT, Scenario, Steering, Target, World, clamp
+from .yacht import Yacht, YachtError
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -401,6 +403,18 @@ class Simulator:
         """Sail with another polar diagram, or with the built-in formula."""
         self.world.polar = polar
 
+    def set_yacht(self, yacht: Yacht) -> None:
+        """Sail with other dimensions, or with other errors of the sensors."""
+        self.world.yacht = yacht
+        self._measure_own_ship()
+
+    def _measure_own_ship(self) -> None:
+        """Let the transponder tell the dimensions of the yacht."""
+        ship, design = self.boat.own_ship, self.world.yacht.design
+        self.world.own_ship = ship and replace(
+            ship, length=design.length, beam=design.beam
+        )
+
     def set_boat(self, data: Any) -> None:
         """Change the instruments of the example boat; None restores them."""
         boat = self.example_boat if data is None else Boat(data, self.catalog)
@@ -410,7 +424,7 @@ class Simulator:
             except (ValueError, TypeError, ArithmeticError) as err:
                 raise BoatError(f"{entry.definition.key}: {err}") from err
         self.boat = boat
-        self.world.own_ship = boat.own_ship
+        self._measure_own_ship()
         if self.devices.profile.key == EXAMPLE_BOAT_KEY:
             self._set_profile(boat.profile, keep_choices=True)
 
@@ -498,6 +512,7 @@ class Simulator:
             if polar is None
             else {"name": polar.name, "text": polar.text},
             # Without changes, a new version of the app can improve the example.
+            "yacht": self.world.yacht.data,
             "boat": None if self.boat is self.example_boat else self.boat.data,
             "entries": entries,
         }
@@ -509,6 +524,11 @@ class Simulator:
                 self.set_boat(state["boat"])
             except BoatError as err:
                 _LOGGER.warning("The saved boat is skipped: %s", err)
+        if state.get("yacht") is not None:
+            try:
+                self.set_yacht(Yacht(state["yacht"]))
+            except YachtError as err:
+                _LOGGER.warning("The saved yacht is skipped: %s", err)
         controls = state.get("controls")
         for key, value in (controls if isinstance(controls, dict) else {}).items():
             try:

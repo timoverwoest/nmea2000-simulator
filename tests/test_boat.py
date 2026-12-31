@@ -391,7 +391,8 @@ def test_fixed_rudder_makes_a_circle(motorboat, angle):
     motorboat.rudder_angle = math.radians(angle)
     sail(motorboat, 10)
     start = motorboat.latitude, motorboat.longitude
-    turn = 11 * 2 * math.pi / (motorboat.speed_water * abs(math.radians(angle)))
+    around = motorboat.yacht.design.length * 2 * math.pi
+    turn = around / (motorboat.speed_water * abs(math.radians(angle)))
     motorboat.tides = None
     headings = sail(motorboat, round(turn))
     assert headings[-1] - headings[0] == pytest.approx(math.copysign(360, angle), abs=5)

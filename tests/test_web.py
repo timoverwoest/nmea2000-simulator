@@ -17,6 +17,7 @@ from n2ksim.protocol.message import Message
 from n2ksim.web.server import STATIC
 
 APP = Path(__file__).parent.parent / "nmea2000_simulator"
+YACHT = {"format": "nmea2000-simulator-yacht", "version": 1}
 
 
 @pytest.fixture
@@ -68,6 +69,9 @@ async def test_change_and_send_a_pgn(client, application):
         ("PATCH", "controls", {"heading_variation": -1}, 400),
         ("PUT", "boat", {"instruments": []}, 400),
         ("PUT", "boat", [], 400),
+        ("PUT", "yacht", {"errors": {}}, 400),
+        ("PUT", "yacht", {**YACHT, "design": {"length": 500}}, 400),
+        ("PUT", "yacht", {**YACHT, "polar": "twa"}, 400),
         ("GET", "tiles/map/2/0/0", None, 404),
         ("GET", "tiles/map/5/32/0", None, 404),
         ("GET", "tiles/other/5/0/0", None, 404),
@@ -246,6 +250,51 @@ async def test_boat_can_be_changed_exported_and_restored(client, application):
     assert application.simulator.export_state()["boat"] == boat
     await client.delete("/api/boat")
     assert not (await (await client.get("/api/boat")).json())["changed"]
+
+
+async def test_yacht_can_be_changed_exported_and_restored(client, application):
+    answer = await (await client.get("/api/yacht")).json()
+    assert not answer["changed"]
+    assert answer["yacht"]["design"]["displacement"] == 5870
+    assert answer["polar"]["name"] is None
+    assert len(answer["polar"]["speeds"]) == len(answer["polar"]["angles"])
+    table = "twa/tws;6;10\n0;0;0\n90;5;7\n180;3;5\n"
+    changed = {
+        **YACHT,
+        "design": {"displacement": 7000},
+        "errors": {"log": {"enabled": True, "percent": 10}},
+        "polar": {"name": "mine", "text": table},
+    }
+    assert (await client.put("/api/yacht", json=changed)).status == 200
+    response = await client.get("/api/yacht/file")
+    assert "attachment" in response.headers["Content-Disposition"]
+    exported = await response.json()
+    assert exported["polar"] == changed["polar"]
+    assert exported["design"]["displacement"] == 7000
+    assert exported["errors"]["log"]["percent"] == 10
+    async with client.ws_connect("/api/live") as socket:
+        status = await socket.receive_json(timeout=5)
+    assert list(status["measured"]) == ["speed_water"]
+    # Settings from the page leave the polar diagram alone; null removes it.
+    assert (await client.put("/api/yacht", json=YACHT)).status == 200
+    assert application.simulator.world.polar.name == "mine"
+    assert (await client.put("/api/yacht", json=exported)).status == 200
+    await client.delete("/api/yacht")
+    assert not (await (await client.get("/api/yacht")).json())["changed"]
+    assert application.simulator.world.polar.name == "mine"
+    await client.put("/api/yacht", json={**YACHT, "polar": None})
+    assert application.simulator.world.polar is None
+
+
+async def test_every_setting_of_the_yacht_has_a_text(client):
+    limits = (await (await client.get("/api/yacht")).json())["limits"]
+    text = (STATIC / "js" / "i18n.js").read_text(encoding="utf-8")
+    known = set(re.findall(r"^    (\w+):", text, re.MULTILINE))
+    names = {f"design_{name}" for name in limits["design"]}
+    for error, settings in limits["errors"].items():
+        names |= {f"error_{error}", f"error_{error}_hint"}
+        names |= {f"setting_{name}" for name in settings}
+    assert names <= known
 
 
 async def test_map_shows_the_vessels(client):

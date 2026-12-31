@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from bisect import bisect_right
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from itertools import pairwise
 import math
 
@@ -62,6 +62,11 @@ class Polar:
                 raise PolarError(f"The {name_of_values} must go up")
 
     @property
+    def speeds(self) -> list[list[float]]:
+        """Return the boat speeds, a row per wind angle."""
+        return self._speeds
+
+    @property
     def fastest(self) -> float:
         """Return the highest speed in the table."""
         return max(max(row) for row in self._speeds)
@@ -80,6 +85,23 @@ class Polar:
         speeds = self._speeds[row]
         before = speeds[column - 1] if column else 0.0
         return before + part * (speeds[column] - before)
+
+
+def targets(speed: Callable[[float], float]) -> dict[str, dict[str, float]]:
+    """Return the best angles to sail to windward and to leeward.
+
+    The function gives the speed at an angle to the true wind in degrees.
+    """
+
+    def progress(angle: float) -> float:
+        return speed(angle) * math.cos(math.radians(angle))
+
+    halves = [number / 2 for number in range(361)]
+    best = {"up": max(halves, key=progress), "down": min(halves, key=progress)}
+    return {
+        name: {"angle": angle, "speed": speed(angle), "vmg": abs(progress(angle))}
+        for name, angle in best.items()
+    }
 
 
 def _locate(points: Sequence[float], value: float) -> tuple[int, float]:

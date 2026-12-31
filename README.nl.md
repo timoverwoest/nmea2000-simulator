@@ -15,6 +15,9 @@ of een Home Assistant voor een boot thuis te testen en te ontwikkelen, via wifi.
 - **Sturen**: koers houden met wat variatie, slingeren, of een vaste roerhoek.
 - **Herkomst van elke waarde**: verzonden door een instrument, ontvangen, van internet, of alleen berekend.
 - **Je eigen polar**: laad een CSV-bestand, en stel in hoe goed de boot gezeild wordt.
+- **Je eigen jacht**: geef afmetingen op, bekijk polar, helling en verlijering in grafieken, en bewaar alles in een
+  JSON-bestand.
+- **Meetfouten**: laat windmeter, log, kompas en hellingsensor verkeerd meten, en kijk of je server dat corrigeert.
 - **Echte omstandigheden**: weer, golven, getij, stroming, diepte en AIS-schepen op de plek van de gesimuleerde
   boot. Uit te zetten.
 - **Echt netwerkgedrag**: de apparaten claimen een adres en beantwoorden verzoeken.
@@ -62,14 +65,14 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 
 ## Stand van zaken
 
-| Onderdeel | Stand op 2026-12-30 |
+| Onderdeel | Stand op 2026-12-31 |
 | --- | --- |
 | Versie | 0.6.0 |
-| Tests | 458 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Tests | 501 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; versie 0.2.0 draait op een Intel NUC met Home Assistant; **nog niet getest** op aarch64 |
-| Echte Signal K | werkt in beide richtingen over RAW op TCP-poort 1457; van Signal K is alleen de eigen heartbeat bekeken |
+| Echte Signal K | werkt in beide richtingen over RAW op TCP-poort 1457; Signal K stuurt onder meer ware wind (130306) en prestaties (130824) terug; de meetfouten zijn **nog niet getest** met een echte Signal K |
 | App op iOS | werkt; schepen (AIS) in de app **nog niet getest** |
 | Live weer, golven, getij, stroming en diepte | getest met de echte diensten; getij en stroming zijn **niet vergeleken** met metingen |
 | Live AIS | getest met een opname van 1646 echte berichten; **nog niet getest** met een doorlopende verbinding |

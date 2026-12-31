@@ -18,6 +18,15 @@ export const h = (tag, properties = {}, ...children) => {
   return element;
 };
 
+export const svg = (tag, attributes = {}, ...children) => {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [name, value] of Object.entries(attributes)) {
+    element.setAttribute(name, value);
+  }
+  element.append(...children);
+  return element;
+};
+
 export const setText = (element, text) => {
   if (element.textContent !== text) element.textContent = text;
 };

@@ -15,6 +15,10 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
 - **Steering**: keep a heading with some variation, zigzag, or a fixed rudder angle.
 - **Origin of each value**: sent by an instrument, received, from the internet, or only calculated.
 - **Your own polar diagram**: load a CSV file, and choose how well the boat is sailed.
+- **Your own yacht**: enter its dimensions, view the polar diagram, heel, and leeway in charts, and keep it all in a
+  JSON file.
+- **Sensor errors**: let the wind sensor, log, compass, and heel sensor measure wrongly, and see whether your server
+  corrects them.
 - **Real conditions**: weather, waves, tide, current, depth, and AIS vessels at the place of the simulated
   boat. You can switch them off.
 - **Real network behavior**: the devices claim an address and answer requests.
@@ -63,14 +67,14 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 
 ## Status
 
-| Part | Status on 2026-12-30 |
+| Part | Status on 2026-12-31 |
 | --- | --- |
 | Version | 0.6.0 |
-| Tests | 458 passed on macOS and in the CI, including real TCP and UDP connections |
+| Tests | 501 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Load | measured on a Mac: about 4% of a processor core with three clients, 26% when two clients flood the app; on an Intel NUC with Home Assistant 7 to 8% of a core and 39 MB of memory with only Signal K connected |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; version 0.2.0 runs on an Intel NUC with Home Assistant; **not tested yet** on aarch64 |
-| Real Signal K | works in both directions over RAW on TCP port 1457; from Signal K, only its own heartbeat was checked |
+| Real Signal K | works in both directions over RAW on TCP port 1457; Signal K sends back true wind (130306) and performance (130824), among others; the sensor errors are **not tested yet** with a real Signal K |
 | App on iOS | works; vessels (AIS) in the app **not tested yet** |
 | Live weather, waves, tide, current, and depth | tested with the real services; tide and current were **not compared** with measurements |
 | Live AIS | tested with a recording of 1646 real messages; **not tested yet** with a lasting connection |

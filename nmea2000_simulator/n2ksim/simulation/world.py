@@ -15,7 +15,9 @@ import random
 import time
 from typing import TYPE_CHECKING
 
+from . import sensors
 from .polar import Polar
+from .yacht import Yacht
 
 if TYPE_CHECKING:
     from .tides import Tides
@@ -43,10 +45,11 @@ _LONG_WAVE = 30
 # Water is about 835 times as heavy as air: with as much of the boat below the water
 # as above it, a current pushes as hard as a wind of 29 times its speed.
 _WIND_TO_CURRENT = 29
-# A yacht slips a few degrees sideways when it heels.
-_LEEWAY_PER_HEEL = 0.2
 _MIN_DEPTH = 0.5
-_BOAT_LENGTH = 11
+# Under engine, a yacht stays below its hull speed.
+_MOTORING = 0.84
+# A yacht does not heel at once, because of its weight and its keel.
+_HEEL_SECONDS = 3
 # How far the wind turns away from its average.
 _MAX_WIND_TURN = math.radians(15)
 # The rudder needs water flowing past; the sails help a little at a standstill.
@@ -194,6 +197,7 @@ class World:
     performance: float = 1
     performance_variation: float = 0
     polar: Polar | None = None
+    yacht: Yacht = field(default_factory=Yacht)
 
     # Whether the user wants live data, and that data itself: it replaces the wishes
     # above and the simulated vessels.
@@ -221,6 +225,8 @@ class World:
     roll: float = 0
     pitch: float = 0
     heave: float = 0
+    roll_rate: float = 0
+    pitch_rate: float = 0
     heel: float = 0
     wind_speed: float = 14 * KNOT
     wind_direction: float = math.radians(330)
@@ -302,7 +308,7 @@ class World:
         """Return how far the boat slips off its heading; to starboard is positive."""
         if self.scenario is not Scenario.SAILING:
             return 0.0
-        return self.heel * _LEEWAY_PER_HEEL
+        return self.yacht.design.leeway(self.heel, self.speed_water)
 
     @property
     def ground_velocity(self) -> tuple[float, float]:
@@ -385,10 +391,13 @@ class World:
     @property
     def polar_speed(self) -> float:
         """Return the speed which the polar diagram promises in this wind."""
+        return self.speed_in(self.water_wind[0], self.true_wind_angle)
+
+    def speed_in(self, wind_speed: float, wind_angle: float) -> float:
+        """Return the speed which the polar diagram promises in a true wind."""
         if self.polar is None:
-            return sailing_speed(self.water_wind[0], self.true_wind_angle)
-        knots = self.water_wind[0] / KNOT
-        return self.polar.speed(knots, math.degrees(self.true_wind_angle)) * KNOT
+            return sailing_speed(wind_speed, wind_angle, self.yacht.design.hull_speed)
+        return self.polar.speed(wind_speed / KNOT, math.degrees(wind_angle)) * KNOT
 
     @property
     def battery_voltage(self) -> float:
@@ -435,6 +444,10 @@ class World:
         """Return a random deviation, as every sensor has."""
         return self._random.uniform(-amplitude, amplitude)
 
+    def chance(self, spread: float) -> float:
+        """Return a random deviation with this standard deviation."""
+        return self._random.gauss(0, spread)
+
     def _step_wind(self, seconds: float) -> None:
         self._gust += self.noise(0.6) * math.sqrt(seconds)
         self._gust *= math.exp(-seconds / 8)
@@ -469,7 +482,7 @@ class World:
             self.rudder += clamp(self._helm() - self.rudder, -helm, helm)
             # A boat turns faster with more speed and more rudder.
             flow = max(self.speed_water, _MIN_FLOW)
-            wanted_rate = flow / _BOAT_LENGTH * self.rudder
+            wanted_rate = flow / self.yacht.design.length * self.rudder
         blend = 1 - math.exp(-seconds / 1.5)
         self.rate_of_turn += (wanted_rate - self.rate_of_turn) * blend
         self.heading = wrap(self.heading + self.rate_of_turn * seconds)
@@ -505,7 +518,8 @@ class World:
     def _step_speed(self, seconds: float) -> None:
         wanted = 0.0
         if self.scenario is Scenario.MOTORING:
-            wanted = 6.2 * KNOT * self.engine_rpm / _CRUISE_RPM
+            cruising = _MOTORING * self.yacht.design.hull_speed
+            wanted = cruising * self.engine_rpm / _CRUISE_RPM
         elif self.scenario is Scenario.SAILING:
             wanted = self.polar_speed * self.performance_now
         elif self.scenario is Scenario.ANCHORED:
@@ -513,16 +527,21 @@ class World:
             wanted = max(
                 0.0, -self.current_drift * math.cos(self.current_set - self.heading)
             )
-        self.speed_water += (wanted - self.speed_water) * (1 - math.exp(-seconds / 12))
+        blend = 1 - math.exp(-seconds / self.yacht.design.response)
+        self.speed_water += (wanted - self.speed_water) * blend
 
     def _step_motion(self, seconds: float) -> None:
         shelter = 0.2 if self.scenario is Scenario.MOORED else 1.0
-        self.heel = 0.0
+        wanted = 0.0
         if self.scenario is Scenario.SAILING:
-            push = self.water_wind[0] * math.sin(self.true_wind_angle)
-            self.heel = clamp(-math.radians(1.6) * push, -0.45, 0.45)
+            wanted = self.yacht.design.heel(*self.apparent_wind)
+        self.heel += (wanted - self.heel) * (1 - math.exp(-seconds / _HEEL_SECONDS))
+        before = self.roll, self.pitch
         roll, self.pitch, self.heave = self._in_waves(seconds, shelter)
         self.roll = self.heel + roll
+        if seconds > 0:
+            self.roll_rate = (self.roll - before[0]) / seconds
+            self.pitch_rate = (self.pitch - before[1]) / seconds
 
     def _in_waves(self, seconds: float, shelter: float) -> tuple[float, float, float]:
         """Return how the waves roll, pitch and lift the boat."""
@@ -559,7 +578,7 @@ class World:
         self.latitude, self.longitude = move(
             self.latitude, self.longitude, north * seconds, east * seconds
         )
-        distance = self.speed_water * seconds
+        distance = sensors.log_speed(self) * seconds
         self.trip_distance += distance
         self.total_distance += distance
         self._track += self.speed_ground * seconds
@@ -674,13 +693,13 @@ def angle_between(start: float, end: float) -> float:
     return (end - start + math.pi) % FULL_CIRCLE - math.pi
 
 
-def sailing_speed(wind_speed: float, wind_angle: float) -> float:
-    """Return the speed of a cruising yacht, a simple polar diagram."""
+def sailing_speed(wind_speed: float, wind_angle: float, hull_speed: float) -> float:
+    """Return the speed of a yacht without a polar diagram."""
     off_wind = abs(angle_between(0, wind_angle))
     if off_wind < math.radians(35):
         return 0.4 * KNOT
     efficiency = 0.55 + 0.45 * math.sin(min(off_wind, math.radians(150)))
-    return 7.2 * KNOT * efficiency * math.tanh(wind_speed / 7)
+    return 0.98 * hull_speed * efficiency * math.tanh(wind_speed / 7)
 
 
 def move(
