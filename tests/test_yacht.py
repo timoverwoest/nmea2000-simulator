@@ -241,6 +241,17 @@ def test_mast_top_moves_against_the_bow():
     assert aside == pytest.approx(0.05 * 16.5)
 
 
+def test_another_scenario_gives_no_jolt():
+    world = World()
+    *_, _ = sail(world)
+    for scenario in (Scenario.MOORED, Scenario.SAILING) * 10:
+        world.scenario = scenario
+        for _ in range(37):
+            world.step(0.1)
+            # The boat may come upright in seconds, but not within one step.
+            assert abs(world.roll_rate) < 0.2
+
+
 def test_upwash_is_the_same_on_both_tacks():
     turns = []
     for sign in (1, -1):
@@ -311,6 +322,27 @@ def test_errors_change_the_messages_and_not_the_voyage():
         "wind_apparent",
     ]
     assert sensors.readings(right) == {}
+
+
+def test_looking_at_a_restless_sensor_does_not_change_the_voyage():
+    places = []
+    for looks in (0, 3):
+        world = World(yacht=yacht(wind_noise={}))
+        for _ in range(300):
+            world.step(0.1)
+            for _ in range(looks):
+                sensors.readings(world)
+        places.append((world.latitude, world.longitude, world.wind_speed))
+    assert places[0] == places[1]
+
+
+@pytest.mark.parametrize("slope", [0.05, 0.3])
+def test_upwash_agrees_with_its_rule_at_every_angle(slope):
+    for degrees in range(1, 180):
+        real = math.radians(degrees)
+        found = real + sensors._upwash(real, slope, 4)
+        bend = (slope * found + math.radians(4)) * max(0, math.cos(found))
+        assert math.degrees(found - bend) == pytest.approx(degrees, abs=0.001)
 
 
 def test_noise_of_the_wind_sensor_is_random_around_the_real_wind():

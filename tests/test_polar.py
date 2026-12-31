@@ -86,3 +86,10 @@ def test_performance_wanders_within_its_limits():
     assert 0.93 < max(seen) <= 0.95
     steps = [abs(after - before) for before, after in pairwise(seen)]
     assert max(steps) < 0.002
+
+
+def test_name_and_text_can_always_be_saved():
+    table = "a;5;10\n0;0;0\n90;5;7\n"
+    assert Polar("my\ud800 \npolar", table).name == "my polar"
+    with pytest.raises(PolarError, match="valid text"):
+        Polar("mine", "\ud800" + table)

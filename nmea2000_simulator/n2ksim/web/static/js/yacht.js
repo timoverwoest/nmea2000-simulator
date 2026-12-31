@@ -140,19 +140,20 @@ export const createYacht = () => {
   };
   // One after the other, or a quick second change would undo the first one.
   let last = Promise.resolve();
-  const change = (edit) => {
+  const save = (action) => {
     const send = async () => {
-      const { yacht } = data;
-      const saved = await attempt(() =>
-        request("PUT", "yacht", { ...yacht, ...edit(yacht) })
-      );
-      if (saved) toast(t("saved"));
+      if (await attempt(action)) toast(t("saved"));
       // After a refusal, the page shows again what applies.
       await load();
     };
     last = last.catch(() => null).then(send);
     return last;
   };
+  const change = (edit) =>
+    save(() => {
+      const { yacht } = data;
+      return request("PUT", "yacht", { ...yacht, ...edit(yacht) });
+    });
 
   const type = h("input", {
     type: "text",
@@ -168,7 +169,7 @@ export const createYacht = () => {
   const errors = new Map();
 
   const createError = (key, limits) => {
-    const save = (changes) =>
+    const set = (changes) =>
       change(({ errors: all }) => ({
         errors: { ...all, [key]: { ...all[key], ...changes } },
       }));
@@ -176,12 +177,12 @@ export const createYacht = () => {
     const enabled = h("input", {
       type: "checkbox",
       "aria-describedby": hintId,
-      onchange: () => save({ enabled: enabled.checked }),
+      onchange: () => set({ enabled: enabled.checked }),
     });
     const numbers = Object.entries(limits).map(([name, limit]) => [
       name,
       createNumber(t(`setting_${name}`), limit, (value) =>
-        save({ [name]: value })
+        set({ [name]: value })
       ),
     ]);
     const element = h(
@@ -241,12 +242,9 @@ export const createYacht = () => {
           { className: "row" },
           button(
             t("yacht_restore"),
-            async () => {
+            () => {
               closeDialog();
-              if (await attempt(() => request("DELETE", "yacht"))) {
-                toast(t("saved"));
-              }
-              await load();
+              return save(() => request("DELETE", "yacht"));
             },
             { className: "button primary" }
           )
@@ -261,7 +259,7 @@ export const createYacht = () => {
     onchange: async () => {
       const [chosen] = file.files;
       if (!chosen) return;
-      const saved = await attempt(async () => {
+      await save(async () => {
         let content;
         try {
           content = JSON.parse(await chosen.text());
@@ -272,8 +270,6 @@ export const createYacht = () => {
       });
       // The same file can be chosen again after a correction.
       file.value = "";
-      if (saved) toast(t("saved"));
-      await load();
     },
   });
 

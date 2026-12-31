@@ -62,7 +62,7 @@ def _upwash(angle: float, slope: float, offset: float) -> float:
     The rule uses the angle which the sensor finds, so that angle is searched here.
     """
     size = found = abs(angle)
-    for _ in range(4):
+    for _ in range(12):
         bend = slope * found + math.radians(offset)
         found = size + bend * max(0.0, math.cos(found))
     return math.copysign(found - size, angle)

@@ -2,11 +2,12 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 import math
 from typing import Any
 
-from .polar import targets
-from .world import KNOT, World
+from .polar import Polar, targets
+from .world import KNOT, World, promised_speed
 
 # Without a polar diagram, the page shows these winds and angles.
 _WINDS = (6, 8, 10, 12, 14, 16, 20, 25)
@@ -16,15 +17,21 @@ _UPWIND_WINDS = range(4, 31, 2)
 
 def polar_table(world: World) -> dict[str, Any]:
     """Return the speeds in knots, a row per angle, and the best angles per wind."""
-    polar = world.polar
+    polar, hull_speed = world.polar, world.yacht.design.hull_speed
     winds = list(_WINDS) if polar is None else polar.winds
-    angles = list(_ANGLES) if polar is None else polar.angles
+    if polar is None:
+        speeds = [
+            [_speed(None, hull_speed, wind, angle) for wind in winds]
+            for angle in _ANGLES
+        ]
+    else:
+        speeds = polar.speeds
     return {
         "name": None if polar is None else polar.name,
         "winds": winds,
-        "angles": angles,
-        "speeds": [[_speed(world, wind, angle) for wind in winds] for angle in angles],
-        "targets": [_targets(world, wind) for wind in winds],
+        "angles": list(_ANGLES) if polar is None else polar.angles,
+        "speeds": speeds,
+        "targets": [_targets(polar, hull_speed, wind) for wind in winds],
     }
 
 
@@ -33,7 +40,7 @@ def upwind(world: World) -> list[dict[str, float]]:
     design = world.yacht.design
     result = []
     for wind in _UPWIND_WINDS:
-        best = _targets(world, wind)["up"]
+        best = _targets(world.polar, design.hull_speed, wind)["up"]
         speed, angle = best["speed"], math.radians(best["angle"])
         ahead = wind * math.cos(angle) + speed
         aside = wind * math.sin(angle)
@@ -49,9 +56,13 @@ def upwind(world: World) -> list[dict[str, float]]:
     return result
 
 
-def _targets(world: World, wind: float) -> dict[str, dict[str, float]]:
-    return targets(lambda angle: _speed(world, wind, angle))
+# The search takes long enough to delay the bus; an error of a sensor changes nothing.
+@lru_cache(maxsize=128)
+def _targets(
+    polar: Polar | None, hull_speed: float, wind: float
+) -> dict[str, dict[str, float]]:
+    return targets(lambda angle: _speed(polar, hull_speed, wind, angle))
 
 
-def _speed(world: World, wind: float, angle: float) -> float:
-    return world.speed_in(wind * KNOT, math.radians(angle)) / KNOT
+def _speed(polar: Polar | None, hull_speed: float, wind: float, angle: float) -> float:
+    return promised_speed(polar, hull_speed, wind * KNOT, math.radians(angle)) / KNOT

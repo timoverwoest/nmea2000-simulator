@@ -255,7 +255,10 @@ class World:
     humidity: float = 68
     switches: list[bool] = field(default_factory=lambda: [False] * SWITCH_COUNT)
     targets: list[Target] = field(default_factory=_targets)
+    _shelter: float = field(default=1, init=False, repr=False)
     _random: random.Random = field(init=False, repr=False)
+    # Apart, or looking at a restless sensor would change the voyage.
+    _sensor_random: random.Random = field(init=False, repr=False)
     _gust: float = field(default=0, init=False, repr=False)
     _form: _Wander = field(default_factory=_Wander, init=False, repr=False)
     _yaw: _Wander = field(default_factory=_Wander, init=False, repr=False)
@@ -277,6 +280,7 @@ class World:
     def __post_init__(self) -> None:
         """Seed the noise, so that a run can be repeated."""
         self._random = random.Random(self.seed)
+        self._sensor_random = random.Random(self.seed)
 
     # -- Derived values ---------------------------------------------------
 
@@ -391,13 +395,9 @@ class World:
     @property
     def polar_speed(self) -> float:
         """Return the speed which the polar diagram promises in this wind."""
-        return self.speed_in(self.water_wind[0], self.true_wind_angle)
-
-    def speed_in(self, wind_speed: float, wind_angle: float) -> float:
-        """Return the speed which the polar diagram promises in a true wind."""
-        if self.polar is None:
-            return sailing_speed(wind_speed, wind_angle, self.yacht.design.hull_speed)
-        return self.polar.speed(wind_speed / KNOT, math.degrees(wind_angle)) * KNOT
+        hull_speed = self.yacht.design.hull_speed
+        speed, angle = self.water_wind[0], self.true_wind_angle
+        return promised_speed(self.polar, hull_speed, speed, angle)
 
     @property
     def battery_voltage(self) -> float:
@@ -445,8 +445,8 @@ class World:
         return self._random.uniform(-amplitude, amplitude)
 
     def chance(self, spread: float) -> float:
-        """Return a random deviation with this standard deviation."""
-        return self._random.gauss(0, spread)
+        """Return a random error of a sensor, with this standard deviation."""
+        return self._sensor_random.gauss(0, spread)
 
     def _step_wind(self, seconds: float) -> None:
         self._gust += self.noise(0.6) * math.sqrt(seconds)
@@ -531,13 +531,16 @@ class World:
         self.speed_water += (wanted - self.speed_water) * blend
 
     def _step_motion(self, seconds: float) -> None:
-        shelter = 0.2 if self.scenario is Scenario.MOORED else 1.0
         wanted = 0.0
         if self.scenario is Scenario.SAILING:
             wanted = self.yacht.design.heel(*self.apparent_wind)
-        self.heel += (wanted - self.heel) * (1 - math.exp(-seconds / _HEEL_SECONDS))
+        blend = 1 - math.exp(-seconds / _HEEL_SECONDS)
+        self.heel += (wanted - self.heel) * blend
+        # In a harbor there are hardly any waves; a sudden change would be a jolt.
+        shelter = 0.2 if self.scenario is Scenario.MOORED else 1.0
+        self._shelter += (shelter - self._shelter) * blend
         before = self.roll, self.pitch
-        roll, self.pitch, self.heave = self._in_waves(seconds, shelter)
+        roll, self.pitch, self.heave = self._in_waves(seconds, self._shelter)
         self.roll = self.heel + roll
         if seconds > 0:
             self.roll_rate = (self.roll - before[0]) / seconds
@@ -691,6 +694,15 @@ def wrap(angle: float) -> float:
 def angle_between(start: float, end: float) -> float:
     """Return the shortest turn from one direction to another."""
     return (end - start + math.pi) % FULL_CIRCLE - math.pi
+
+
+def promised_speed(
+    polar: Polar | None, hull_speed: float, wind_speed: float, wind_angle: float
+) -> float:
+    """Return the speed of a yacht in a true wind, with or without a polar."""
+    if polar is None:
+        return sailing_speed(wind_speed, wind_angle, hull_speed)
+    return polar.speed(wind_speed / KNOT, math.degrees(wind_angle)) * KNOT
 
 
 def sailing_speed(wind_speed: float, wind_angle: float, hull_speed: float) -> float:

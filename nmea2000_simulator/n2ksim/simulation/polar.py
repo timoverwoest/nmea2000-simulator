@@ -6,6 +6,7 @@ from bisect import bisect_right
 from collections.abc import Callable, Sequence
 from itertools import pairwise
 import math
+from operator import itemgetter
 
 _MAX_CHARACTERS = 50_000
 _MAX_ROWS = 181
@@ -28,7 +29,12 @@ class Polar:
         """Read a table with a wind speed per column and a wind angle per row."""
         if len(text) > _MAX_CHARACTERS:
             raise PolarError("The polar is too large")
-        self.name = name.strip()[:_MAX_NAME] or "polar"
+        shown = "".join(sign for sign in name if sign.isprintable())
+        self.name = shown.strip()[:_MAX_NAME] or "polar"
+        try:
+            text.encode()
+        except UnicodeEncodeError as err:
+            raise PolarError("The polar is not a valid text") from err
         self.text = text
         lines = [line for line in text.lstrip("\ufeff").splitlines() if line.strip()]
         if not 3 <= len(lines) <= _MAX_ROWS + 1:
@@ -44,7 +50,8 @@ class Polar:
             raise PolarError(f"A polar needs 2 to {_MAX_COLUMNS} wind speeds")
         self.winds = [_number(cell, 1, _MAX_KNOTS) for cell in header[1:]]
         self.angles: list[float] = []
-        self._speeds: list[list[float]] = []
+        # The boat speeds, a row per wind angle.
+        self.speeds: list[list[float]] = []
         for number, row in enumerate(rows, start=2):
             if len(row) < len(header) or any(row[len(header) :]):
                 raise PolarError(f"Line {number} needs {len(header)} values")
@@ -53,23 +60,14 @@ class Polar:
                 for index, cell in enumerate(row[: len(header)])
             )
             self.angles.append(angle)
-            self._speeds.append(speeds)
+            self.speeds.append(speeds)
         for values, name_of_values in (
             (self.winds, "wind speeds"),
             (self.angles, "wind angles"),
         ):
             if any(high <= low for low, high in pairwise(values)):
                 raise PolarError(f"The {name_of_values} must go up")
-
-    @property
-    def speeds(self) -> list[list[float]]:
-        """Return the boat speeds, a row per wind angle."""
-        return self._speeds
-
-    @property
-    def fastest(self) -> float:
-        """Return the highest speed in the table."""
-        return max(max(row) for row in self._speeds)
+        self.fastest = max(max(row) for row in self.speeds)
 
     def speed(self, wind_speed: float, wind_angle: float) -> float:
         """Return the boat speed in knots for knots of wind and degrees off the bow."""
@@ -82,7 +80,7 @@ class Polar:
 
     def _at(self, row: int, wind_speed: float) -> float:
         column, part = _locate(self.winds, wind_speed)
-        speeds = self._speeds[row]
+        speeds = self.speeds[row]
         before = speeds[column - 1] if column else 0.0
         return before + part * (speeds[column] - before)
 
@@ -96,11 +94,14 @@ def targets(speed: Callable[[float], float]) -> dict[str, dict[str, float]]:
     def progress(angle: float) -> float:
         return speed(angle) * math.cos(math.radians(angle))
 
-    halves = [number / 2 for number in range(361)]
-    best = {"up": max(halves, key=progress), "down": min(halves, key=progress)}
+    halves = [(progress(number / 2), number / 2) for number in range(361)]
+    best = {
+        "up": max(halves, key=itemgetter(0)),
+        "down": min(halves, key=itemgetter(0)),
+    }
     return {
-        name: {"angle": angle, "speed": speed(angle), "vmg": abs(progress(angle))}
-        for name, angle in best.items()
+        name: {"angle": angle, "speed": speed(angle), "vmg": abs(vmg)}
+        for name, (vmg, angle) in best.items()
     }
 
 

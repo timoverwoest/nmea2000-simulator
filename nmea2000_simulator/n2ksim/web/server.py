@@ -53,7 +53,7 @@ _MAX_EXAMPLES = 5
 # More vessels would only make the map slow.
 _MAX_SHIPS = 300
 # Too long for the log, or not meant for a file to share.
-_PRIVATE = {"targets", "text", "instruments", "vessel", "polar"}
+_PRIVATE = {"name", "targets", "text", "instruments", "vessel", "polar"}
 # Home Assistant ends the app when stopping takes longer than ten seconds.
 _CLOSE_SECONDS = 2
 _EMPTY_TILE = b'<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>'
@@ -176,6 +176,13 @@ class WebServer:
         """Only let Home Assistant in; it has checked who the user is."""
         if request.remote not in self._allowed:
             raise web.HTTPForbidden(text="Open this page in Home Assistant")
+        # Browsers tell which site asks. Another one may not change or follow anything.
+        site = request.headers.get("Sec-Fetch-Site", "same-origin")
+        is_reading = request.method in {"GET", "HEAD"} and "Upgrade" not in (
+            request.headers
+        )
+        if not is_reading and site not in {"same-origin", "none"}:
+            raise web.HTTPForbidden(text="Another website may not do this")
         # A JSON body can not be sent by a form on another website.
         if request.can_read_body and request.content_type != "application/json":
             raise web.HTTPUnsupportedMediaType(text="Send JSON")
@@ -697,7 +704,10 @@ def _file(data: dict[str, Any], name: str) -> web.Response:
 
 
 async def _body(request: web.Request) -> dict[str, Any]:
-    body = await request.json()
+    try:
+        body = await request.json()
+    except RecursionError as err:
+        raise InputError("The JSON has too many levels") from err
     if not isinstance(body, dict):
         raise InputError("Send a JSON object")
     shown = {key: value for key, value in body.items() if key not in _PRIVATE}

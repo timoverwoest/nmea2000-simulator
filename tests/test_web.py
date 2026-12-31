@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import re
 
+from aiohttp import WSServerHandshakeError
 from aiohttp.test_utils import TestClient, TestServer
 import pytest
 import yaml
@@ -286,6 +287,28 @@ async def test_yacht_can_be_changed_exported_and_restored(client, application):
     assert application.simulator.world.polar is None
 
 
+async def test_other_websites_can_not_change_or_follow_anything(client):
+    other = {"Sec-Fetch-Site": "cross-site"}
+    for method, path in (("DELETE", "yacht"), ("POST", "gateway/reset")):
+        response = await client.request(method, f"/api/{path}", headers=other)
+        assert response.status == 403
+        own = {"Sec-Fetch-Site": "same-origin"}
+        assert (await client.request(method, f"/api/{path}", headers=own)).ok
+    with pytest.raises(WSServerHandshakeError):
+        await client.ws_connect("/api/live", headers=other)
+    assert (await client.get("/api/info", headers=other)).ok
+
+
+async def test_json_with_endless_brackets_is_refused(client):
+    response = await client.put(
+        "/api/yacht",
+        data="[" * 200_000,
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status == 400
+    assert "levels" in (await response.json())["error"]
+
+
 async def test_every_setting_of_the_yacht_has_a_text(client):
     limits = (await (await client.get("/api/yacht")).json())["limits"]
     text = (STATIC / "js" / "i18n.js").read_text(encoding="utf-8")
@@ -317,6 +340,12 @@ def test_links_lead_to_a_section_of_the_manual():
     assert used <= sections
     for page in re.findall(r"\$\{PAGES\}([\w./]+)`", scripts):
         assert (APP.parent / page).is_file(), page
+
+
+def test_layers_of_the_map_do_not_get_the_style_of_its_frame():
+    """A layer with the class "map" was cut off, so the map was never visible."""
+    script = (STATIC / "js" / "map.js").read_text(encoding="utf-8")
+    assert 'className: "layer"' in script
 
 
 def test_every_text_of_the_page_exists():

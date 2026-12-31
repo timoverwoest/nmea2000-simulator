@@ -91,6 +91,10 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   de gebruiker dan al gecontroleerd.
 - Wijzigingen vragen JSON, zodat een formulier op een andere website niets kan zenden. De
   Content-Security-Policy staat geen code van buiten toe.
+- Vraagt een andere website om een wijziging of om de live gegevens, dan weigert de app dat. De browser meldt zelf
+  welke site vraagt (`Sec-Fetch-Site`).
+- Alle Python-pakketten staan vast op een versie, ook die `aiohttp` meebrengt. De bouw voert geen code van pakketten
+  uit (`--only-binary`).
 - Tekst uit het netwerk komt als tekst op de pagina, nooit als HTML.
 - De app vraagt geen extra rechten in Home Assistant.
 - Antwoorden van internet zijn invoer: elke waarde heeft grenzen, en wat niet past vervalt.
