@@ -75,6 +75,42 @@ def test_true_wind_from_the_north_becomes_an_angle_from_the_bow(setup):
     assert len(setup.value("wind_true")) == 1
 
 
+def test_true_wind_from_the_bow_wins(setup):
+    setup.world.heading = math.radians(270)
+    bow = {"windSpeed": 10, "windAngle": 5.5, "reference": 3}
+    north = {"windSpeed": 9, "windAngle": 3.8, "reference": 0}
+    for order in ((bow, north), (north, bow)):
+        for values in order:
+            setup.hear("windData", values)
+        (wind,) = setup.value("wind_true")
+        assert wind["wind_angle_true"] == pytest.approx(math.degrees(5.5), abs=0.1)
+        assert wind["wind_speed_true"] == pytest.approx(19.4, abs=0.1)
+    assert "wind_north" not in setup.received.values()
+    # Another sender which only knows the direction still counts.
+    setup.hear("windData", north, source=9)
+    assert len(setup.value("wind_true")) == 2
+    # And so does this one, once it stops telling the angle.
+    setup.now += 6
+    setup.hear("windData", north)
+    setup.now += 6
+    (wind,) = setup.value("wind_true")
+    assert wind["wind_angle_true"] == pytest.approx(math.degrees(3.8) + 90, abs=0.1)
+
+
+@pytest.mark.parametrize(
+    ("key", "tile"),
+    [(53, "optimum_wind_angle"), (83, "target_wind_angle"), (157, "mast_wind_angle")],
+)
+@pytest.mark.parametrize("angle", [-41.9, 41.9, -170, 170, 0])
+def test_angle_of_signal_k_to_port(setup, key, tile, angle):
+    # What a sender puts in 16 bits with a sign.
+    raw = round(math.radians(angle) * 1e4) % 65536 / 1e4
+    entries = [{"key": key, "length": 2, "value": raw}]
+    values = {"manufacturerCode": 381, "industryCode": 4, "list1": entries}
+    setup.hear("bGKeyValueData", values)
+    assert setup.value(tile)[0][tile] == pytest.approx(angle % 360, abs=0.01)
+
+
 def test_performance_of_signal_k(setup):
     keys = {126: 3.98, 124: 95.9, 125: 3.33, 127: 655.06, 89: 3.54, 336: 3.66}
     entries = [{"key": key, "length": 2, "value": v} for key, v in keys.items()]

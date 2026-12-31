@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.7.1 - 2026-12-31
+
+- **Ontvangen ware wind.** Zendt een server zowel een windhoek vanaf de boeg als een windrichting ten opzichte van het
+  noorden, dan toont **Boot** nu de hoek vanaf de boeg. Eerst stond er de richting, en die zat er door de stroom een
+  paar graden naast.
+- **Ontvangen hoeken van B&G.** De doelwindhoek, de optimale windhoek en de windhoek bij de mast kloppen nu ook over
+  bakboord. Een doelwindhoek van -42° verscheen als -26,5°.
+
 ## 0.7.0 - 2026-12-31
 
 - **Meetfouten van de sensoren.** Windmeter, log, kompas en hellingsensor kunnen verkeerd meten: elf fouten, elk apart

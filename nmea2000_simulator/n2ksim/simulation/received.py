@@ -17,6 +17,9 @@ from .world import KNOT, ZERO_CELSIUS, World
 
 _VALID_SECONDS = 10
 _WIND_TRUE_WATER = 4
+# The wind over the ground. It takes the place of the true wind, which is relative to
+# the water, only when a sender does not tell that one.
+_WIND_NORTH = "wind_north"
 
 # The name of a tile, the name of the value in it, and the value in its unit.
 type Reading = tuple[str, str, float]
@@ -47,6 +50,11 @@ def _same(value: float) -> float:
 def _signed_speed(value: float) -> float:
     # Senders put a negative speed in this field, although it has no sign.
     return _knots(value - 655.36 if value > 327.67 else value)
+
+
+def _signed_circle(value: float) -> float:
+    # The same for an angle to port: 16 bits turn over at 6.5536, not at a full circle.
+    return _circle(value - 6.5536 if value > 3.2767 else value)
 
 
 def _read(tile: str, name: str, value: Any, convert: Convert) -> Reading | None:
@@ -97,14 +105,15 @@ def _depth(values: Values, _world: World) -> Iterator[Reading | None]:
 
 def _wind(values: Values, world: World) -> Iterator[Reading | None]:
     reference, angle = values.get("reference"), values.get("windAngle")
-    kind = "apparent" if reference == WIND_APPARENT else "true"
+    tile = "wind_apparent" if reference == WIND_APPARENT else "wind_true"
+    kind = tile.removeprefix("wind_")
     if reference in {WIND_TRUE_NORTH, MAGNETIC}:
         # The page shows the angle from the bow.
         angle = _true(angle, reference, world)
         angle = None if angle is None else angle - world.heading
+        tile = _WIND_NORTH
     elif reference not in {WIND_APPARENT, WIND_TRUE_BOAT, _WIND_TRUE_WATER}:
         return
-    tile = f"wind_{kind}"
     yield _read(tile, f"wind_speed_{kind}", values.get("windSpeed"), _knots)
     yield _read(tile, f"wind_angle_{kind}", angle, _circle)
 
@@ -174,13 +183,13 @@ def _simple(tile: str, field: str, convert: Convert) -> Reader:
 # The performance data of B&G, by the number of the key. Key 89 is left out: Signal K
 # fills it with a direction from the north, and others with an angle from the bow.
 _KEYS: Mapping[int, tuple[str, str, Convert]] = {
-    53: ("optimum_wind_angle", "optimum_wind_angle", _circle),
-    83: ("target_wind_angle", "target_wind_angle", _circle),
+    53: ("optimum_wind_angle", "optimum_wind_angle", _signed_circle),
+    83: ("target_wind_angle", "target_wind_angle", _signed_circle),
     124: ("performance_now", "performance", _same),
     125: ("target_speed", "target_speed", _knots),
     126: ("polar_speed", "polar_speed", _knots),
     127: ("vmg", "vmg", _signed_speed),
-    157: ("mast_wind_angle", "mast_wind_angle", _circle),
+    157: ("mast_wind_angle", "mast_wind_angle", _signed_circle),
     285: ("vmg_performance", "vmg_performance", _same),
     336: ("mean_wind_direction", "mean_wind_direction", _circle),
 }
@@ -257,21 +266,27 @@ class Received:
                 tile, name, value = reading
                 self._values.setdefault((tile, message.source), {})[name] = now, value
 
+    def _fresh(
+        self, key: tuple[str, int], oldest: float
+    ) -> dict[str, tuple[float, float]]:
+        values = self._values.get(key, {})
+        return {name: item for name, item in values.items() if item[0] > oldest}
+
     def values(self) -> dict[str, list[dict[str, Any]]]:
         """Return for each tile the recent values, by the address of the sender."""
         oldest = self._clock() - _VALID_SECONDS
         result: dict[str, list[dict[str, Any]]] = {}
         for key in sorted(self._values):
-            recent = {
-                name: item
-                for name, item in self._values[key].items()
-                if item[0] > oldest
-            }
+            recent = self._fresh(key, oldest)
             if not recent:
                 del self._values[key]
                 continue
             self._values[key] = recent
             tile, address = key
+            if tile == _WIND_NORTH:
+                tile = "wind_true"
+                if self._fresh((tile, address), oldest):
+                    continue
             shown = {name: value for name, (_, value) in recent.items()}
             result.setdefault(tile, []).append({"address": address, "values": shown})
         return result

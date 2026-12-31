@@ -69,7 +69,7 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 
 | Part | Status on 2026-12-31 |
 | --- | --- |
-| Version | 0.7.0 |
+| Version | 0.7.1 |
 | Tests | 509 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Load | measured on a Mac: about 4% of a processor core with three clients, 26% when two clients flood the app; on an Intel NUC with Home Assistant 7 to 8% of a core and 39 MB of memory with only Signal K connected |

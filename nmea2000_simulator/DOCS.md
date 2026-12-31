@@ -169,8 +169,9 @@ Zendt Signal K of een andere server zelf waarden van de boot, dan staan die bij 
 simulator, met het label Ontvangen en het adres van de afzender. Ze veranderen niets aan de gesimuleerde boot. Na tien
 seconden zonder nieuw bericht verdwijnen ze.
 
-- **Ware wind** toont de app als hoek vanaf de boeg. Zendt een server de windrichting ten opzichte van het noorden, dan
-  rekent de app die om met de koers van de simulator.
+- **Ware wind** toont de app als hoek vanaf de boeg. Zendt een server alleen de windrichting ten opzichte van het
+  noorden, dan rekent de app die om met de koers van de simulator. Dat is de wind over de grond, die door de stroom een
+  paar graden kan afwijken.
 - **Prestatiegegevens van B&G** (130824) zijn onder meer polarsnelheid, prestatie, doelsnelheid, doelwindhoek en VMG.
   "Wind Angle True" uit dit bericht staat er niet bij, omdat afzenders dat veld verschillend vullen.
 - Al het andere staat op het tabblad **Ontvangen**.
