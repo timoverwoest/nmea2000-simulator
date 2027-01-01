@@ -634,6 +634,23 @@ a {
   stroke-dasharray: 1 5;
 }
 
+.leg {
+  fill: none;
+  stroke: #ad1457;
+  stroke-width: 2;
+  stroke-dasharray: 8 6;
+}
+
+.waypoint {
+  fill: #ad1457;
+  stroke: #fff;
+  stroke-width: 2;
+}
+
+.chart.picking {
+  cursor: crosshair;
+}
+
 .halo {
   stroke: #fff;
   stroke-width: 6;
@@ -916,6 +933,10 @@ summary {
   fill: var(--chart-series-2);
   stroke: var(--card-background-color);
   stroke-width: 2;
+}
+
+.boat.heel {
+  fill: var(--chart-series-1);
 }
 
 .found {

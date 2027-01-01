@@ -294,6 +294,10 @@ const LABELS = { heel: "roll", leeway: "leeway" };
 export const createUpwindChart = () => {
   const content = svg("g");
   const cross = svg("path", { class: "cross", visibility: "hidden" });
+  const boats = LINES.map((name) => ({
+    name,
+    dot: svg("circle", { r: 6, class: `boat ${name}`, visibility: "hidden" }),
+  }));
   const chart = svg(
     "svg",
     {
@@ -303,8 +307,10 @@ export const createUpwindChart = () => {
       "aria-label": t("upwind_chart"),
     },
     content,
-    cross
+    cross,
+    ...boats.map(({ dot }) => dot)
   );
+  const now = h("p", { className: "reading", hidden: true });
   const reading = h("p", { className: "reading" }, "\u00a0");
   const rows = h("tbody");
   const element = h(
@@ -312,6 +318,7 @@ export const createUpwindChart = () => {
     { className: "stack" },
     chart,
     reading,
+    now,
     h(
       "details",
       {},
@@ -321,17 +328,20 @@ export const createUpwindChart = () => {
   );
   let points = [];
   let across = () => 0;
+  let up = () => 0;
+  let [lowest, highest, strongest] = [0, 10, 0];
 
   const draw = (fresh) => {
     points = fresh;
     const [first, last] = [points[0].wind, points.at(-1).wind];
-    const highest = Math.max(
+    [lowest, strongest] = [first, last];
+    highest = Math.max(
       10,
       Math.ceil(Math.max(...points.map((point) => point.heel)) / 10) * 10
     );
     across = (wind) =>
       LEFT + ((wind - first) / (last - first)) * (RIGHT - LEFT);
-    const up = (value) => BOTTOM - (value / highest) * (BOTTOM - TOP);
+    up = (value) => BOTTOM - (value / highest) * (BOTTOM - TOP);
     content.replaceChildren(
       svg(
         "g",
@@ -400,5 +410,32 @@ export const createUpwindChart = () => {
     cross.setAttribute("visibility", "hidden");
     setText(reading, "\u00a0");
   });
-  return { element, draw };
+  const update = ({ boat, controls }) => {
+    const isSailing = points.length > 0 && controls.scenario === "sailing";
+    now.hidden = !isSailing;
+    for (const { dot } of boats) {
+      dot.setAttribute("visibility", isSailing ? "visible" : "hidden");
+    }
+    if (!isSailing) return;
+    const wind = boat.wind_speed_true;
+    // At the edge of the diagram when it is outside.
+    const x = across(Math.min(Math.max(wind, lowest), strongest));
+    const values = {
+      heel: Math.abs(boat.roll),
+      leeway: Math.abs(boat.leeway),
+    };
+    for (const { name, dot } of boats) {
+      dot.setAttribute("cx", x);
+      dot.setAttribute("cy", up(Math.min(values[name], highest)));
+    }
+    setText(
+      now,
+      t("upwind_now", {
+        wind: number(wind, 1),
+        heel: number(values.heel, 1),
+        leeway: number(values.leeway, 1),
+      })
+    );
+  };
+  return { element, draw, update };
 };

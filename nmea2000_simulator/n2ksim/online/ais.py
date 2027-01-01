@@ -73,9 +73,14 @@ class AisReceiver:
     def summary(self) -> dict[str, Any]:
         """Return what the web interface shows."""
         traffic = self._world.traffic
+        ships = 0 if traffic is None else len(traffic)
+        summary = self.status.summary()
+        if self.status.state is State.LIVE and not ships:
+            # The connection works, but the source has no receiver near this place.
+            summary["state"] = State.NOTHING.value
         return {
-            **self.status.summary(),
-            "ships": 0 if traffic is None else len(traffic),
+            **summary,
+            "ships": ships,
             "credits": list(self._credits),
         }
 

@@ -13,12 +13,14 @@ from typing import Any
 
 from ..protocol.codec import Values
 from . import sensors
+from .pilot import ARRIVAL
 from .synthesis import utc_date_time
 from .world import (
     FULL_CIRCLE,
     KNOT,
     ZERO_CELSIUS,
     Scenario,
+    Steering,
     Target,
     World,
     angle_between,
@@ -30,6 +32,7 @@ from .world import (
 type Provider = Callable[[World], list[Values]]
 
 TRUE, MAGNETIC = 0, 1
+_HEADING_CONTROL, _TRACK_CONTROL = 4, 5
 WIND_APPARENT, WIND_TRUE_NORTH, WIND_TRUE_BOAT = 2, 0, 3
 _SATELLITES = 9
 # How far the transducer is below the surface.
@@ -347,9 +350,8 @@ def _cog_sog(world: World) -> list[Values]:
 
 def _navigation(world: World) -> list[Values]:
     date, time = utc_date_time()
-    here = (world.latitude, world.longitude)
-    remaining = distance(*here, *world.waypoint)
-    direction = bearing(*here, *world.waypoint)
+    remaining = world.waypoint_distance
+    direction = world.waypoint_bearing
     closing = world.speed_ground * math.cos(angle_between(world.course, direction))
     eta = time + (remaining / closing if closing > 0.2 * KNOT else 0)
     return [
@@ -358,12 +360,12 @@ def _navigation(world: World) -> list[Values]:
             "distanceToWaypoint": remaining,
             "courseBearingReference": TRUE,
             "perpendicularCrossed": 0,
-            "arrivalCircleEntered": int(remaining < 100),
+            "arrivalCircleEntered": int(remaining < ARRIVAL),
             "calculationType": 0,
             "etaTime": eta % 86400,
             "etaDate": date + int(eta // 86400),
             "bearingOriginToDestinationWaypoint": bearing(
-                *world.start, *world.waypoint
+                *world.origin, *world.waypoint
             ),
             "bearingPositionToDestinationWaypoint": direction,
             "originWaypointNumber": 1,
@@ -379,9 +381,9 @@ def cross_track_error(world: World) -> float:
     """Return the distance from the line between the waypoints."""
     here = (world.latitude, world.longitude)
     turn = angle_between(
-        bearing(*world.start, *world.waypoint), bearing(*world.start, *here)
+        bearing(*world.origin, *world.waypoint), bearing(*world.origin, *here)
     )
-    return distance(*world.start, *here) * math.sin(turn)
+    return distance(*world.origin, *here) * math.sin(turn)
 
 
 def _route(world: World) -> list[Values]:
@@ -396,8 +398,8 @@ def _route(world: World) -> list[Values]:
                 {
                     "wpId": 1,
                     "wpName": "START",
-                    "wpLatitude": world.start[0],
-                    "wpLongitude": world.start[1],
+                    "wpLatitude": world.origin[0],
+                    "wpLongitude": world.origin[1],
                 },
                 {
                     "wpId": 2,
@@ -411,20 +413,24 @@ def _route(world: World) -> list[Values]:
 
 
 def _steering(world: World) -> list[Values]:
-    magnetic = wrap(world.target_heading - world.variation)
+    magnetic = wrap(world.ordered_heading - world.variation)
+    mode, track = _HEADING_CONTROL, magnetic
+    if world.steering is Steering.WAYPOINT:
+        leg = bearing(*world.origin, *world.waypoint)
+        mode, track = _TRACK_CONTROL, wrap(leg - world.variation)
     return [
         {
             "rudderLimitExceeded": 0,
             "offHeadingLimitExceeded": 0,
             "offTrackLimitExceeded": 0,
             "override": 0,
-            "steeringMode": 4 if world.under_way else 0,
+            "steeringMode": mode if world.under_way else 0,
             "turnMode": 0,
             "headingReference": MAGNETIC,
             "commandedRudderDirection": 0,
             "commandedRudderAngle": world.rudder,
             "headingToSteerCourse": magnetic,
-            "track": magnetic,
+            "track": track,
             "rudderLimit": math.radians(30),
             "offHeadingLimit": math.radians(15),
             "vesselHeading": wrap(world.heading - world.variation),

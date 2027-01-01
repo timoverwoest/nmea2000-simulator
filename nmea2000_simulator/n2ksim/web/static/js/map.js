@@ -1,6 +1,7 @@
 // A sea chart with the boat, its vectors and the vessels around it. The images come from
 // the app itself, which gets them from OpenStreetMap and OpenSeaMap.
 import { knots } from "./boat.js";
+import { control } from "./controls.js";
 import { h, setText, svg } from "./dom.js";
 import { number, t } from "./i18n.js";
 import { createSource } from "./source.js";
@@ -12,6 +13,8 @@ const RETRY_MS = 60000;
 const TRACK_POINTS = 600;
 const TRACK_MS = 2000;
 const PAN_PIXELS = 60;
+// A finger always moves a little; this is still a tap.
+const TAP_PIXELS = 8;
 const RADIANS = Math.PI / 180;
 const PAN_KEYS = {
   ArrowUp: [0, -1],
@@ -48,6 +51,15 @@ const project = (latitude, longitude, zoom) => {
     ((longitude + 180) / 360) * size,
     (0.5 - Math.log((1 + sine) / (1 - sine)) / (4 * Math.PI)) * size,
   ];
+};
+
+const unproject = (x, y, zoom) => {
+  const size = TILE * 2 ** zoom;
+  const longitude = ((((x / size) % 1) + 1) % 1) * 360 - 180;
+  const latitude = Math.atan(Math.sinh(Math.PI * (1 - (2 * y) / size)));
+  return [latitude / RADIANS, longitude].map((value) =>
+    Number(value.toFixed(5))
+  );
 };
 
 const move = ([x, y], direction, length) => [
@@ -197,6 +209,13 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
   const images = createTiles();
   const ships = svg("g", { class: "ships" });
   const trail = svg("path", { class: "track" });
+  const leg = svg("path", { class: "leg" });
+  const flag = svg(
+    "g",
+    { class: "waypoint", visibility: "hidden" },
+    svg("circle", { r: 9 }),
+    svg("path", { d: "M0 0V-26L16-20L0-14" })
+  );
   // A white line below each vector keeps it visible on every color of the map.
   const lines = VECTORS.map(([name]) => ({
     name,
@@ -212,15 +231,17 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
     "svg",
     { "aria-hidden": "true" },
     trail,
+    leg,
     ships,
+    flag,
     ...lines.flatMap(({ paths }) => paths),
     hull
   );
-  const missing = h(
-    "p",
-    { className: "map-hint", role: "status", hidden: true },
-    t("map_missing")
-  );
+  const message = h("p", {
+    className: "map-hint",
+    role: "status",
+    hidden: true,
+  });
   const chart = h(
     "div",
     {
@@ -236,7 +257,7 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
     "div",
     { className: interactive ? "map" : "map small" },
     chart,
-    missing,
+    message,
     h(
       "p",
       { className: "map-credits" },
@@ -252,29 +273,39 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
   let vessels = [];
   // Where the user has moved the map to, in pixels from the boat.
   let shift = [0, 0];
+  let corner = [0, 0];
+  // Whether the next tap on the map is the place of the waypoint.
+  let picking = false;
 
   const render = () => {
     const [width, height] = [chart.clientWidth, chart.clientHeight];
     if (!status || !width) return;
     const { boat, controls } = status;
     const here = project(boat.latitude, boat.longitude, zoom);
-    const corner = [
-      here[0] + shift[0] - width / 2,
-      here[1] + shift[1] - height / 2,
-    ];
+    corner = [here[0] + shift[0] - width / 2, here[1] + shift[1] - height / 2];
     const place = (latitude, longitude) => {
       const [x, y] = project(latitude, longitude, zoom);
       return [x - corner[0], y - corner[1]].map((value) => value.toFixed(1));
     };
     if (controls.sea_map) images.show(corner, width, height, zoom);
     else images.clear();
-    missing.hidden = !(controls.sea_map && images.isFailing());
+    const isMissing = controls.sea_map && images.isFailing();
+    message.hidden = !(picking || isMissing);
+    setText(message, t(picking ? "waypoint_tap" : "map_missing"));
 
     const center = [here[0] - corner[0], here[1] - corner[1]];
     hull.setAttribute(
       "transform",
       `translate(${center}) rotate(${boat.heading})`
     );
+    const toWaypoint = controls.steering === "waypoint";
+    flag.setAttribute("visibility", toWaypoint ? "visible" : "hidden");
+    leg.setAttribute("d", "");
+    if (toWaypoint) {
+      const goal = place(...controls.waypoint);
+      flag.setAttribute("transform", `translate(${goal})`);
+      leg.setAttribute("d", `M${center}L${goal}`);
+    }
     const paths = vectors(boat, center);
     for (const { name, paths: elements } of lines) {
       for (const path of elements) path.setAttribute("d", paths[name]);
@@ -338,10 +369,41 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
   };
 
   if (interactive) {
+    const pick = h(
+      "button",
+      {
+        type: "button",
+        className: "button map-button",
+        "aria-label": t("waypoint_pick"),
+        "aria-pressed": "false",
+        title: t("waypoint_pick"),
+        onclick: () => setPicking(!picking),
+      },
+      "⚑"
+    );
+    const setPicking = (value) => {
+      picking = value;
+      pick.setAttribute("aria-pressed", String(value));
+      chart.classList.toggle("picking", value);
+      render();
+    };
+    const choose = (event) => {
+      const box = chart.getBoundingClientRect();
+      setPicking(false);
+      control({
+        waypoint: unproject(
+          corner[0] + event.clientX - box.left,
+          corner[1] + event.clientY - box.top,
+          zoom
+        ),
+        steering: "waypoint",
+      });
+    };
     let last = null;
+    let first = null;
     chart.addEventListener("pointerdown", (event) => {
       if (event.button !== 0) return;
-      last = [event.clientX, event.clientY];
+      first = last = [event.clientX, event.clientY];
       chart.setPointerCapture(event.pointerId);
     });
     chart.addEventListener("pointermove", (event) => {
@@ -349,16 +411,23 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
       pan(last[0] - event.clientX, last[1] - event.clientY);
       last = [event.clientX, event.clientY];
     });
-    for (const name of ["pointerup", "pointercancel"]) {
-      chart.addEventListener(name, () => {
-        last = null;
-      });
-    }
+    chart.addEventListener("pointerup", (event) => {
+      const isTap =
+        last &&
+        Math.hypot(event.clientX - first[0], event.clientY - first[1]) <
+          TAP_PIXELS;
+      last = null;
+      if (picking && isTap) choose(event);
+    });
+    chart.addEventListener("pointercancel", () => {
+      last = null;
+    });
     chart.addEventListener("keydown", (event) => {
       const step = PAN_KEYS[event.key];
       if (step) pan(step[0] * PAN_PIXELS, step[1] * PAN_PIXELS);
       else if (event.key === "+" || event.key === "=") setZoom(zoom + 1);
       else if (event.key === "-") setZoom(zoom - 1);
+      else if (event.key === "Escape" && picking) setPicking(false);
       else return;
       event.preventDefault();
     });
@@ -380,7 +449,8 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
         { className: "map-buttons" },
         button("+", t("zoom_in"), () => setZoom(zoom + 1)),
         button("−", t("zoom_out"), () => setZoom(zoom - 1)),
-        button("◎", t("map_center"), center)
+        button("◎", t("map_center"), center),
+        pick
       )
     );
   }
@@ -427,9 +497,10 @@ export const createLegend = () => {
     { className: "legend" },
     rows.map((row) => row.element)
   );
-  const update = ({ boat, sources }) => {
+  const update = ({ boat, sources, online }) => {
     for (const { value, origin, format, source } of rows) {
-      setText(value, format(boat));
+      const isEmpty = source === "vessels" && online.ais.state === "nothing";
+      setText(value, isEmpty ? t("vessels_nothing") : format(boat));
       origin.update(sources[source]);
     }
   };

@@ -368,6 +368,10 @@ class Simulator:
                 case "target_heading":
                     degrees = _number(value, key, 0, 360)
                     assign("target_heading", math.radians(degrees % 360))
+                case "steer_wind_angle":
+                    assign(key, math.radians(_number(value, key, -180, 180)))
+                case "waypoint":
+                    actions.append(self._waypoint_action(value))
                 case "steering":
                     try:
                         assign("steering", Steering(value))
@@ -429,11 +433,12 @@ class Simulator:
             self._set_profile(boat.profile, keep_choices=True)
 
     def _place_action(self, value: Any) -> Callable[[], None]:
-        if not isinstance(value, list) or len(value) != 2:
-            raise SettingsError("position must be a list of latitude and longitude")
-        latitude = _number(value[0], "latitude", -_MAX_LATITUDE, _MAX_LATITUDE)
-        longitude = _number(value[1], "longitude", -180, 180)
-        return lambda: self.world.place(latitude, longitude)
+        place = _position(value, "position")
+        return lambda: self.world.place(*place)
+
+    def _waypoint_action(self, value: Any) -> Callable[[], None]:
+        place = _position(value, "waypoint")
+        return lambda: self.world.head_for(*place)
 
     def _switch_action(self, value: Any) -> Callable[[], None]:
         if (
@@ -482,6 +487,7 @@ class Simulator:
             "receiving": self._bus.receiving,
             "scenario": world.scenario.value,
             "target_heading": round(math.degrees(world.target_heading), 1),
+            "steer_wind_angle": round(math.degrees(world.steer_wind_angle), 1),
             "steering": world.steering.value,
             "heading_variation": round(math.degrees(world.heading_variation), 1),
             "rudder_angle": round(math.degrees(world.rudder_angle), 1),
@@ -491,6 +497,8 @@ class Simulator:
             "performance": round(world.performance * 100, 1),
             "performance_variation": round(world.performance_variation * 100, 1),
             "position": list(world.start),
+            # After the position, because a new position forgets the waypoint.
+            "waypoint": list(world.waypoint),
             "real_surroundings": world.real_surroundings,
             "real_ais": world.real_ais,
             "sea_map": world.sea_map,
@@ -557,6 +565,15 @@ def _boolean(value: Any, name: str) -> bool:
     if not isinstance(value, bool):
         raise SettingsError(f"{name} must be true or false")
     return value
+
+
+def _position(value: Any, name: str) -> tuple[float, float]:
+    if not isinstance(value, list) or len(value) != 2:
+        raise SettingsError(f"{name} must be a list of latitude and longitude")
+    return (
+        _number(value[0], "latitude", -_MAX_LATITUDE, _MAX_LATITUDE),
+        _number(value[1], "longitude", -180, 180),
+    )
 
 
 def _number(value: Any, name: str, low: float, high: float) -> float:

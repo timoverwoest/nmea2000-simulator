@@ -10,13 +10,25 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from enum import StrEnum
+from functools import lru_cache
 import math
 import random
 import time
 from typing import TYPE_CHECKING
 
 from . import sensors
-from .polar import Polar
+from .geometry import (
+    FULL_CIRCLE,
+    KNOT,
+    angle_between,
+    bearing,
+    clamp,
+    distance,
+    move,
+    wrap,
+)
+from .pilot import ARRIVAL, Pilot
+from .polar import Polar, targets
 from .yacht import Yacht
 
 if TYPE_CHECKING:
@@ -24,9 +36,6 @@ if TYPE_CHECKING:
     from .traffic import Traffic
 
 NAUTICAL_MILE = 1852
-KNOT = 1852 / 3600
-METERS_PER_DEGREE = 60 * 1852
-FULL_CIRCLE = 2 * math.pi
 ZERO_CELSIUS = 273.15
 SWITCH_COUNT = 28
 _CRUISE_RPM = 2200
@@ -59,6 +68,10 @@ _HELM_RATE = math.radians(15)
 _MAX_PILOT_RUDDER = math.radians(20)
 
 
+# How close to the wind a yacht without a polar diagram sails well.
+_CLOSEST = math.radians(42)
+
+
 class Scenario(StrEnum):
     """What the boat is doing."""
 
@@ -72,6 +85,8 @@ class Steering(StrEnum):
     """How the boat is steered under way."""
 
     KEEP_HEADING = "keep_heading"
+    WIND_ANGLE = "wind_angle"
+    WAYPOINT = "waypoint"
     ZIGZAG = "zigzag"
     FIXED_RUDDER = "fixed_rudder"
 
@@ -185,6 +200,8 @@ class World:
     # The wishes of the person at the controls.
     target_heading: float = math.radians(60)
     steering: Steering = Steering.KEEP_HEADING
+    # From the bow to the true wind; to starboard is positive.
+    steer_wind_angle: float = math.radians(50)
     # How far the heading may swing to each side, and the rudder to starboard.
     heading_variation: float = math.radians(3)
     rudder_angle: float = math.radians(10)
@@ -214,11 +231,16 @@ class World:
 
     # Position on open water: the German Bight.
     start: tuple[float, float] = _START
+    # Where the user wants to go, and where that leg began.
+    destination: tuple[float, float] | None = None
+    origin: tuple[float, float] = _START
     latitude: float = _START[0]
     longitude: float = _START[1]
 
     time: float = 0
     heading: float = math.radians(60)
+    # What the helmsman steers for.
+    ordered_heading: float = math.radians(60)
     rate_of_turn: float = 0
     rudder: float = 0
     speed_water: float = 0
@@ -273,6 +295,7 @@ class World:
         init=False,
         repr=False,
     )
+    pilot: Pilot = field(default_factory=Pilot, init=False, repr=False)
     _zigzag_side: int = field(default=1, init=False, repr=False)
     _wave_phase: float = field(default=0, init=False, repr=False)
     _track: float = field(default=0, init=False, repr=False)
@@ -382,8 +405,20 @@ class World:
 
     @property
     def waypoint(self) -> tuple[float, float]:
-        """Return the destination."""
+        """Return the destination; without a wish it is close to the start."""
+        if self.destination is not None:
+            return self.destination
         return self.start[0] + _LEG[0], self.start[1] + _LEG[1]
+
+    @property
+    def waypoint_distance(self) -> float:
+        """Return how far the destination is."""
+        return distance(self.latitude, self.longitude, *self.waypoint)
+
+    @property
+    def waypoint_bearing(self) -> float:
+        """Return the direction of the destination."""
+        return bearing(self.latitude, self.longitude, *self.waypoint)
 
     @property
     def performance_now(self) -> float:
@@ -420,7 +455,15 @@ class World:
             target.longitude = (target.longitude + east + 180) % 360 - 180
         self.start = self.latitude, self.longitude = latitude, longitude
         self.traffic = None
+        self.origin, self.destination = self.start, None
+        self.pilot = Pilot()
         self.forget_surroundings()
+
+    def head_for(self, latitude: float, longitude: float) -> None:
+        """Choose a waypoint; the leg begins where the boat is now."""
+        self.origin = self.latitude, self.longitude
+        self.destination = latitude, longitude
+        self.pilot.side = 0
 
     def forget_surroundings(self) -> None:
         """Return to the wishes of the user."""
@@ -431,6 +474,7 @@ class World:
         """Move the boat forward in time."""
         self.time += seconds
         self._step_wind(seconds)
+        self.pilot.feel(self.water_wind, seconds)
         self._step_steering(seconds)
         self._form.step(self.time, seconds, self._random)
         self._step_speed(seconds)
@@ -489,6 +533,10 @@ class World:
 
     def _helm(self) -> float:
         """Return the rudder angle which the helmsman wants."""
+        if self.steering is Steering.WAYPOINT and self.waypoint_distance < ARRIVAL:
+            # As an autopilot does: sail on, and leave the rest to the crew.
+            self.steering, self.target_heading = Steering.KEEP_HEADING, self.heading
+        self.ordered_heading = self._heading_to_steer()
         if self.steering is Steering.FIXED_RUDDER:
             return self.rudder_angle
         if self.steering is Steering.ZIGZAG:
@@ -498,12 +546,35 @@ class World:
             if abs(error) >= self.heading_variation:
                 self._zigzag_side = 1 if error > 0 else -1
             return self._zigzag_side * abs(self.rudder_angle)
-        wanted = self.target_heading + self.heading_variation * self._yaw.value
+        wanted = self.ordered_heading + self.heading_variation * self._yaw.value
         error = angle_between(self.heading, wanted)
         return clamp(
             1.2 * error - 2.5 * self.rate_of_turn,
             -_MAX_PILOT_RUDDER,
             _MAX_PILOT_RUDDER,
+        )
+
+    def _heading_to_steer(self) -> float:
+        """Return the heading which leads to what the user wants."""
+        if self.steering is Steering.WIND_ANGLE:
+            return wrap(self.pilot.wind_direction - self.steer_wind_angle)
+        if self.steering is not Steering.WAYPOINT:
+            return self.target_heading
+        direct = self.pilot.direct(
+            self.waypoint_bearing, self.speed_water, self.current, self.leeway
+        )
+        if self.scenario is not Scenario.SAILING:
+            return direct
+        best = best_angles(
+            self.polar,
+            self.yacht.design.hull_speed,
+            max(1, round(self.pilot.wind_speed / KNOT)),
+        )
+        return self.pilot.sailing(
+            direct,
+            math.radians(best["up"]["angle"]),
+            math.radians(best["down"]["angle"]),
+            self.leeway,
         )
 
     def _anchored_direction(self) -> float:
@@ -681,21 +752,6 @@ def _known(real: float | None, simulated: float) -> float:
     return simulated if real is None else real
 
 
-def clamp(value: float, low: float, high: float) -> float:
-    """Limit a value to a range."""
-    return max(low, min(high, value))
-
-
-def wrap(angle: float) -> float:
-    """Return an angle between zero and a full circle."""
-    return angle % FULL_CIRCLE
-
-
-def angle_between(start: float, end: float) -> float:
-    """Return the shortest turn from one direction to another."""
-    return (end - start + math.pi) % FULL_CIRCLE - math.pi
-
-
 def promised_speed(
     polar: Polar | None, hull_speed: float, wind_speed: float, wind_angle: float
 ) -> float:
@@ -705,31 +761,24 @@ def promised_speed(
     return polar.speed(wind_speed / KNOT, math.degrees(wind_angle)) * KNOT
 
 
+# The search takes long enough to delay the bus; an error of a sensor changes nothing.
+@lru_cache(maxsize=128)
+def best_angles(
+    polar: Polar | None, hull_speed: float, wind: float
+) -> dict[str, dict[str, float]]:
+    """Return the best angles to windward and to leeward, in degrees and knots."""
+    return targets(
+        lambda angle: (
+            promised_speed(polar, hull_speed, wind * KNOT, math.radians(angle)) / KNOT
+        )
+    )
+
+
 def sailing_speed(wind_speed: float, wind_angle: float, hull_speed: float) -> float:
     """Return the speed of a yacht without a polar diagram."""
     off_wind = abs(angle_between(0, wind_angle))
-    if off_wind < math.radians(35):
-        return 0.4 * KNOT
-    efficiency = 0.55 + 0.45 * math.sin(min(off_wind, math.radians(150)))
-    return 0.98 * hull_speed * efficiency * math.tanh(wind_speed / 7)
-
-
-def move(
-    latitude: float, longitude: float, north: float, east: float
-) -> tuple[float, float]:
-    """Return the position after a displacement in meters."""
-    new_latitude = clamp(latitude + north / METERS_PER_DEGREE, -85, 85)
-    scale = METERS_PER_DEGREE * math.cos(math.radians(new_latitude))
-    return new_latitude, (longitude + east / scale + 180) % 360 - 180
-
-
-def bearing(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Return the direction from one position to another nearby position."""
-    east = (lon2 - lon1) * math.cos(math.radians((lat1 + lat2) / 2))
-    return wrap(math.atan2(east, lat2 - lat1))
-
-
-def distance(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
-    """Return the distance in meters between two nearby positions."""
-    east = (lon2 - lon1) * math.cos(math.radians((lat1 + lat2) / 2))
-    return math.hypot(lat2 - lat1, east) * METERS_PER_DEGREE
+    sailed = clamp(off_wind, _CLOSEST, math.radians(150))
+    efficiency = 0.55 + 0.45 * math.sin(sailed)
+    speed = 0.98 * hull_speed * efficiency * math.tanh(wind_speed / 7)
+    # Closer to the wind, the speed goes down little by little, as in a polar diagram.
+    return max(0.4 * KNOT, speed * min(1.0, off_wind / _CLOSEST))

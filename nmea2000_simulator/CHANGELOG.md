@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.8.0 - 2027-01-01
+
+- **Op de wind sturen.** De boot houdt een vaste hoek met de ware wind en draait mee als de wind draait.
+- **Naar een waypoint varen.** Kies een punt op de kaart met ⚑, of vul de positie in. De boot corrigeert voor verlijering
+  en stroming, en gaat onder zeil overstag of gijpt als het punt recht in of recht voor de wind ligt. De kaart toont het
+  punt, en de PGN's voor navigatie melden het.
+- **Helling en verlijering live.** De grafiek bij **Jacht** toont de boot van dit moment, net als de polar.
+- **AIS zonder schepen.** Kent de bron op deze plek geen schepen, dan staat er **Hier niets bekend** in plaats van **Live**.
+- **Zeilen zonder polar.** Hoog aan de wind loopt de snelheid geleidelijk terug. Eerst viel de boot onder 35° ineens stil.
+
 ## 0.7.1 - 2026-12-31
 
 - **Ontvangen ware wind.** Zendt een server zowel een windhoek vanaf de boeg als een windrichting ten opzichte van het

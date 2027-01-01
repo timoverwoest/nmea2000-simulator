@@ -354,6 +354,7 @@ export const createYacht = () => {
     polar.update(status);
     comparison.update(status);
     diagram.update(status);
+    upwind.update(status);
     // Another polar diagram was chosen, here or on another page.
     const key = JSON.stringify(status.polar);
     if (isShown && shownPolar !== null && key !== shownPolar) load();

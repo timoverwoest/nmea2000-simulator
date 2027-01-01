@@ -35,7 +35,14 @@ from ..simulation.performance import polar_table, upwind
 from ..simulation.polar import Polar
 from ..simulation.profiles import PROFILE_KEYS
 from ..simulation.simulator import Simulator
-from ..simulation.world import KNOT, ZERO_CELSIUS, Scenario, Steering, distance
+from ..simulation.world import (
+    KNOT,
+    NAUTICAL_MILE,
+    ZERO_CELSIUS,
+    Scenario,
+    Steering,
+    distance,
+)
 from ..simulation.yacht import Yacht, limits
 from ..store import Store
 from ..watchdog import MAX_CPU_PERCENT, Watchdog
@@ -277,6 +284,8 @@ class WebServer:
                 "performance": world.performance_now * 100,
                 "polar_speed": world.polar_speed / KNOT,
                 "vessels": len(world.ships),
+                "waypoint_distance": world.waypoint_distance / NAUTICAL_MILE,
+                "waypoint_bearing": math.degrees(world.waypoint_bearing),
             },
             "sources": self._simulator.sources.values(),
             "received": self._simulator.received.values(),

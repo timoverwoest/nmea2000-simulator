@@ -137,7 +137,10 @@ De lengte hoort bij de snelheid, niet bij een afstand op de kaart. Zeer hoge sne
 
 - **Verschuiven en zoomen:** sleep de kaart, of gebruik de knoppen, de pijltjestoetsen en plus en min. Met
   ◎ volgt de kaart de boot weer.
-- **Schepen:** hooguit de 300 dichtstbijzijnde. Houd de muis stil op een schip voor de naam.
+- **Schepen:** hooguit de 300 dichtstbijzijnde. Houd de muis stil op een schip voor de naam. Staat er **0, hier
+  niets bekend**, dan werkt de verbinding met de AIS-bron, maar kent die hier geen schepen. Dat komt voor op zee,
+  ver van een ontvanger. Zet **Echte schepen** uit voor de gesimuleerde schepen.
+- **Waypoint:** kies ⚑ en tik op de kaart. Zie [Sturen](#sturen).
 - **Alle gegevens:** onder de kaart staat elk PGN dat is verzonden of ontvangen, met leesbare waarden.
 - **Zonder kaartbeeld** blijven de boot en de vectoren zichtbaar. Zet **Zeekaart van OpenStreetMap en
   OpenSeaMap** bij **Positie en live gegevens** uit als je geen kaartbeeld wilt ophalen.
@@ -191,8 +194,25 @@ Kies onder zeil of op de motor hoe de boot stuurt:
 | Manier | Wat er gebeurt |
 | --- | --- |
 | Koers houden | De stuurman houdt de koers en dwaalt daar willekeurig omheen, binnen de **variatie op de koers** (0 tot 45°). Bij 0 vaart de boot kaarsrecht. |
+| Op de wind | De boot houdt de ingestelde **hoek met de ware wind**, over bakboord of stuurboord. Draait de wind, dan draait de boot mee. Hij volgt de gemiddelde wind over ongeveer 15 seconden, niet elke vlaag. |
+| Naar een waypoint | De boot vaart naar een punt dat je kiest op de kaart of invult als breedte en lengte. Zie hieronder. |
 | Slingeren | Het roer staat op de **roerhoek** en gaat naar de andere kant zodra de koers zover afwijkt als de variatie. Zo test een werf hoe een schip stuurt. |
 | Vast roer | Het roer blijft op de **roerhoek** staan (35° bakboord tot 35° stuurboord), dus de boot vaart rondjes. |
+
+### Naar een waypoint
+
+Kies op het tabblad **Kaart** de knop ⚑ en tik op de plek van het waypoint. Of kies **Naar een waypoint** en vul de
+positie in. De kaart toont het punt met een vlag en een stippellijn vanaf de boot.
+
+- **Verlijering en stroming** worden gecorrigeerd, zodat de boot recht over de grond naar het punt vaart.
+- **Ligt het punt te hoog aan de wind,** dan vaart de boot onder zeil de beste hoek uit de polar. Hij gaat overstag
+  zodra hij het punt over de andere boeg kan halen. Recht voor de wind gijpt hij op dezelfde manier. Op de motor vaart
+  hij altijd recht.
+- **Aankomst:** binnen 100 meter gaat de boot over op **Koers houden** en vaart hij door.
+- **Op het netwerk** staat het waypoint in PGN 129283, 129284 en 129285, als de uitrusting die zendt.
+- **Een nieuwe positie** bij **Vaar vanaf hier** wist het waypoint. Zonder keuze ligt er een punt vijf mijl van het begin.
+
+De boot kijkt niet naar land, ondieptes of andere schepen.
 
 De roerhoek bepaalt hoe snel de boot draait: twee keer zoveel roer of snelheid is twee keer zo snel. Koers,
 draaisnelheid, roerstand, wind en positie veranderen samen mee. Bij slingeren schiet de koers iets door
@@ -309,7 +329,8 @@ Op het tabblad **Jacht** staan de afmetingen. De standaard is een Beneteau First
 
 De **stabiliteit** (metacenterhoogte) en de **verlijeringsfactor** staan niet in de gegevens van de werf. De
 standaardwaarden zijn schattingen: ze geven een geloofwaardige helling en 4 tot 5 graden verlijering aan de wind. De
-grafiek **Helling en verlijering aan de wind** laat meteen zien wat een wijziging doet.
+grafiek **Helling en verlijering aan de wind** laat meteen zien wat een wijziging doet. Onder zeil tonen twee punten
+de helling en verlijering van dit moment.
 
 ### Het jacht importeren en exporteren
 

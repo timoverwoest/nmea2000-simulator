@@ -294,10 +294,22 @@ const TEXTS = {
     all_traffic: "All sent and received data",
     steer: "Steer",
     keep_heading: "Keep heading",
+    wind_angle: "Along the wind",
+    waypoint: "To a waypoint",
     zigzag: "Zigzag",
     fixed_rudder: "Fixed rudder",
     keep_heading_hint:
       "The boat keeps its heading, and wanders at random within the variation.",
+    wind_angle_hint:
+      "The boat keeps its angle to the true wind, and turns along when the wind shifts. Too close to the wind it loses its speed.",
+    waypoint_hint:
+      "The boat makes up for leeway and current. Under sail it tacks or gybes when the waypoint is straight to windward or to leeward. After arrival it keeps its heading.",
+    steer_wind_angle: "Angle to the true wind",
+    waypoint_set: "Sail to here",
+    waypoint_away: "{distance} nautical miles away, direction {direction}°",
+    waypoint_pick: "Choose a waypoint on the map",
+    waypoint_tap: "Tap the place of the waypoint.",
+    vessels_nothing: "0, nothing known here",
     zigzag_hint:
       "The rudder goes to the other side each time the heading is off by the variation. A larger rudder angle turns faster.",
     fixed_rudder_hint:
@@ -398,8 +410,9 @@ const TEXTS = {
     to_leeward: "To leeward",
     upwind_chart: "Heel and leeway to windward",
     upwind_chart_hint:
-      "On the best angle to windward, calculated from the dimensions and the polar diagram.",
+      "On the best angle to windward, calculated from the dimensions and the polar diagram. The points are the boat now; on another course they are beside the lines.",
     leeway: "Leeway",
+    upwind_now: "Now: {wind} kn of wind, heel {heel}°, leeway {leeway}°",
     upwind_reading: "Wind {wind} kn: heel {heel}°, leeway {leeway}°",
     yacht_file: "Import and export the yacht",
     yacht_file_hint:
@@ -750,10 +763,22 @@ const TEXTS = {
     all_traffic: "Alle verzonden en ontvangen gegevens",
     steer: "Sturen",
     keep_heading: "Koers houden",
+    wind_angle: "Op de wind",
+    waypoint: "Naar een waypoint",
     zigzag: "Slingeren",
     fixed_rudder: "Vast roer",
     keep_heading_hint:
       "De boot houdt zijn koers en dwaalt daar willekeurig omheen, binnen de variatie.",
+    wind_angle_hint:
+      "De boot houdt zijn hoek met de ware wind en draait mee als de wind draait. Te hoog aan de wind verliest hij zijn snelheid.",
+    waypoint_hint:
+      "De boot corrigeert voor verlijering en stroming. Onder zeil gaat hij overstag of gijpt hij als het waypoint recht in of recht voor de wind ligt. Na aankomst houdt hij zijn koers.",
+    steer_wind_angle: "Hoek met de ware wind",
+    waypoint_set: "Vaar hierheen",
+    waypoint_away: "Nog {distance} zeemijl, richting {direction}°",
+    waypoint_pick: "Waypoint kiezen op de kaart",
+    waypoint_tap: "Tik op de plek van het waypoint.",
+    vessels_nothing: "0, hier niets bekend",
     zigzag_hint:
       "Het roer gaat naar de andere kant zodra de koers zover afwijkt als de variatie. Een grotere roerhoek draait sneller.",
     fixed_rudder_hint:
@@ -854,8 +879,9 @@ const TEXTS = {
     to_leeward: "Voor de wind",
     upwind_chart: "Helling en verlijering aan de wind",
     upwind_chart_hint:
-      "Op de beste hoek aan de wind, berekend uit de afmetingen en de polar.",
+      "Op de beste hoek aan de wind, berekend uit de afmetingen en de polar. De punten zijn de boot nu; op een andere koers liggen ze naast de lijnen.",
     leeway: "Verlijering",
+    upwind_now: "Nu: {wind} kn wind, helling {heel}°, verlijering {leeway}°",
     upwind_reading: "Wind {wind} kn: helling {heel}°, verlijering {leeway}°",
     yacht_file: "Jacht importeren en exporteren",
     yacht_file_hint:

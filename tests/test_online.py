@@ -362,6 +362,14 @@ async def test_real_ships_take_the_place_of_the_simulated_ones(service, start, c
     assert "secret" not in json.dumps(app.web.status())
 
 
+async def test_sea_without_known_ships_is_not_called_live(service, start):
+    service.events = []
+    app = await start()
+    await until(lambda: app.online.summary()["ais"]["age"] is not None)
+    summary = app.online.summary()["ais"]
+    assert (summary["state"], summary["ships"]) == ("nothing", 0)
+
+
 def _is_real(event):
     return event.message.data[1:5] == (123456789).to_bytes(4, "little")
 
@@ -623,6 +631,9 @@ def test_new_settings_survive_a_restart(database, codec):
     bench = Bench(database, codec)
     wishes = {
         "position": [52.5, -4.25],
+        "waypoint": [52.75, -4.5],
+        "steering": "waypoint",
+        "steer_wind_angle": -45,
         "performance": 85,
         "performance_variation": 5,
         "real_surroundings": False,
@@ -647,6 +658,9 @@ def test_new_settings_survive_a_restart(database, codec):
         {"performance": 5},
         {"performance_variation": 51},
         {"real_ais": 1},
+        {"waypoint": [91, 0]},
+        {"waypoint": None},
+        {"steer_wind_angle": 181},
     ],
 )
 def test_impossible_settings_are_refused(database, codec, wish):

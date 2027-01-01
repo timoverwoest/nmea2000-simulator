@@ -76,6 +76,9 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   zoals water- en luchttemperatuur.
 - **Het roer stuurt.** De draaisnelheid volgt uit snelheid maal roerhoek, gedeeld door de bootlengte, met een
   vertraging van anderhalve seconde (een model van Nomoto). De stuurautomaat kiest alleen het roer.
+- **De stuurman rekent met de stroomdriehoek.** `pilot.py` leidt de koers naar een waypoint af uit stroming,
+  verlijering en vaart, niet uit de grondkoers van dat moment: zonder vaart is die de richting van de stroom, en dan
+  draait de boot daar achteraan.
 - **De app haalt de kaart op, niet de browser.** Zo blijft de Content-Security-Policy dicht, blijft het adres van
   Home Assistant privé, en krijgt OpenStreetMap de herkenbare naam en de cache die het vraagt. De cache staat in
   het geheugen: hooguit 600 beelden.

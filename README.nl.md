@@ -12,7 +12,8 @@ of een Home Assistant voor een boot thuis te testen en te ontwikkelen, via wifi.
   B&G, Raymarine en Yacht Devices.
 - **Je eigen boot**: zet instrumenten aan en uit, voeg ze toe, wijzig ze, of importeer een JSON-bestand.
 - **Een zeekaart** met de boot, vectoren voor snelheid, stroming en wind, en de schepen eromheen.
-- **Sturen**: koers houden met wat variatie, slingeren, of een vaste roerhoek.
+- **Sturen**: een koers of een hoek met de wind houden, naar een waypoint varen (ook kruisend), slingeren, of een
+  vaste roerhoek.
 - **Herkomst van elke waarde**: verzonden door een instrument, ontvangen, van internet, of alleen berekend.
 - **Je eigen polar**: laad een CSV-bestand, en stel in hoe goed de boot gezeild wordt.
 - **Je eigen jacht**: geef afmetingen op, bekijk polar, helling en verlijering in grafieken, en bewaar alles in een
@@ -67,7 +68,7 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 
 | Onderdeel | Stand op 2026-12-31 |
 | --- | --- |
-| Versie | 0.7.1 |
+| Versie | 0.8.0 |
 | Tests | 509 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |
