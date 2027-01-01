@@ -15,6 +15,7 @@ tests/test_web.py :: ^boat\.local:2000$
 
 # Eigen schermafbeeldingen van de webinterface (verzonnen gegevens), zonder EXIF.
 docs/images/*.png
+docs/images/scene.jpg
 
 # Verzonnen UDP-doel in tests.
 tests/test_web.py :: ^localhost:2000$

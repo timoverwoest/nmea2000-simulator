@@ -94,6 +94,15 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   Home Assistant privé, en krijgt OpenStreetMap de herkenbare naam en de cache die het vraagt. De cache staat in
   het geheugen: hooguit 600 beelden.
 - **Eigen kaartcode.** `map.js` tekent tegels en vectoren zonder Leaflet of een ander pakket.
+- **Eigen 3D-code.** De modules `scene*.js` tekenen het jacht op zee met WebGL 2. Een bibliotheek zoals three.js is al snel
+  honderden kilobytes en vraagt updates. De eigen code is zo'n 70 kB (23 kB gecomprimeerd) en heeft geen bouwstap nodig. De browser laadt haar
+  pas als iemand het beeld opent.
+  - Het apparaat van de kijker tekent en rekent. De server stuurt dezelfde status als anders, twee keer per seconde; de
+    browser vult de beelden ertussen in.
+  - De boot blijft in het midden en de golven schuiven langs. Zo blijft het beeld precies, hoe ver hij ook vaart.
+  - Golven in het beeld zijn een som van tien, met de hoogte, periode en richting van de simulatie. Stampen en rollen
+    volgen uit díe golven, zodat de boot op het getekende water ligt. De verzonden waarden kunnen daarvan verschillen.
+  - De vorm komt alleen uit de afmetingen bij **Jacht**. Het is geen lijnenplan van een bestaand ontwerp.
 - **Netwerkbeheer volgens ISO 11783-5.** Bij een adresconflict wint de laagste NAME; de verliezer
   kiest een vrij adres.
 - **Geen bouwstap** voor de webinterface: gewone JavaScript-modules, zonder externe pakketten.

@@ -248,6 +248,7 @@ class WebServer:
         return {
             "controls": self._simulator.controls(),
             "boat": {
+                "activity": world.activity,
                 "latitude": world.latitude,
                 "longitude": world.longitude,
                 "heading": math.degrees(world.heading),
@@ -262,6 +263,7 @@ class WebServer:
                 "wind_speed_true": world.water_wind[0] / KNOT,
                 "wind_angle_true": math.degrees(world.true_wind_angle),
                 "roll": math.degrees(world.roll),
+                "heel": math.degrees(world.heel),
                 "rudder": math.degrees(world.rudder),
                 "leeway": math.degrees(world.leeway),
                 "engine_rpm": world.engine_rpm,
@@ -275,6 +277,9 @@ class WebServer:
                 "pressure": world.pressure / 100,
                 "wave_height": real.wave_height,
                 "wave_period": real.wave_period,
+                "wave_direction": None
+                if real.wave_direction is None
+                else math.degrees(real.wave_direction),
                 "current_set": math.degrees(world.current_set),
                 "current_drift": world.current_drift / KNOT,
                 "performance": world.performance_now * 100,

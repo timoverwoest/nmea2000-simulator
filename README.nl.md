@@ -29,6 +29,7 @@ of een Home Assistant voor een boot thuis te testen en te ontwikkelen, via wifi.
   prioriteit.
 - **Een melding als de bus overbelast is**, want dat kan aan boord dan ook gebeuren.
 - **Bescherming** tegen overbelasting van je Home Assistant.
+- **3D-beeld** van het jacht op zee, met golven, zeilen en kielzog. Je eigen apparaat tekent het.
 - **Webinterface** in Home Assistant, in het Nederlands en Engels, met alle instellingen.
 
 ![Schema: een gesimuleerde boot, een gateway met drie servers, en de verbonden apps en servers](docs/images/setup-nl.svg)
@@ -56,6 +57,10 @@ Bij **Kaart** zie je waar de boot vaart, en waar elke waarde vandaan komt:
 Kaartgegevens © [OpenStreetMap](https://www.openstreetmap.org/copyright)-bijdragers, zeetekens ©
 [OpenSeaMap](https://www.openseamap.org/)-bijdragers (CC BY-SA).
 
+Onder de kaart open je het 3D-beeld:
+
+![Het jacht op zee in 3D, hellend aan de wind met bolle zeilen en een kielzog](docs/images/scene.jpg)
+
 Is er meer verkeer dan de bus aankan, dan staat er op elke pagina een melding:
 
 ![De melding over een overbelaste bus, met de vertraging en de PGN's die waarden missen](docs/images/overload-nl.png)
@@ -68,8 +73,8 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 
 | Onderdeel | Stand op 2027-01-01 |
 | --- | --- |
-| Versie | 0.11.0 |
-| Tests | 630 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Versie | 0.12.0 |
+| Tests | 632 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; versie 0.2.0 draait op een Intel NUC met Home Assistant; **nog niet getest** op aarch64 |

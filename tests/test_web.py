@@ -185,6 +185,9 @@ async def test_live_status(client):
         status = await socket.receive_json(timeout=5)
     assert status["controls"]["scenario"] == "sailing"
     assert len(status["devices"]) == 12
+    # What the 3D view needs.
+    assert status["boat"]["activity"] == "sailing"
+    assert {"heel", "wave_direction"} <= set(status["boat"])
     json.dumps(status, allow_nan=False)
 
 

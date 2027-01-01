@@ -1,7 +1,7 @@
 // The dashboard: the boat on a sea chart, how it is steered, and all traffic.
-import { request } from "./api.js";
+import { attempt, request } from "./api.js";
 import { SAILING, boatTiles } from "./boat.js";
-import { h } from "./dom.js";
+import { h, showDialog } from "./dom.js";
 import { t } from "./i18n.js";
 import { cardTitle } from "./links.js";
 import { createLegend, createMap } from "./map.js";
@@ -21,6 +21,32 @@ export const createChart = (info) => {
     direction: "all",
     readable: true,
   });
+  let scene = null;
+  let status = null;
+  let isLoading = false;
+  let isShown = false;
+  // The 3D view is only loaded when somebody opens it, and gone when it closes.
+  const openScene = async () => {
+    if (isLoading) return;
+    isLoading = true;
+    try {
+      const { loadScene } = await import("./scene.js");
+      const opened = await loadScene();
+      // Meanwhile, the user may have gone to another page.
+      if (!isShown || document.getElementById("dialog").open) {
+        opened.close();
+        return;
+      }
+      if (status) opened.update(status);
+      showDialog(t("scene"), [opened.element], t("close"), () => {
+        opened.close();
+        scene = null;
+      });
+      scene = opened;
+    } finally {
+      isLoading = false;
+    }
+  };
   const element = h(
     "section",
     { className: "view" },
@@ -33,7 +59,20 @@ export const createChart = (info) => {
         cardTitle(t("map"), "de-kaart"),
         map.element,
         legend.element,
-        h("p", { className: "hint" }, t("map_hint"))
+        h("p", { className: "hint" }, t("map_hint")),
+        h(
+          "div",
+          { className: "row" },
+          h(
+            "button",
+            {
+              type: "button",
+              className: "button",
+              onclick: () => attempt(openScene),
+            },
+            t("scene_open")
+          )
+        )
       ),
       h(
         "div",
@@ -63,16 +102,20 @@ export const createChart = (info) => {
     if (ships) map.setShips(ships);
   };
   const show = () => {
+    isShown = true;
     clearInterval(timer);
     timer = setInterval(refresh, SHIPS_MS);
     refresh();
     traffic.show();
   };
   const hide = () => {
+    isShown = false;
     clearInterval(timer);
     traffic.hide();
   };
-  const update = (status) => {
+  const update = (fresh) => {
+    status = fresh;
+    scene?.update(status);
     map.update(status);
     legend.update(status);
     boat.update(status);

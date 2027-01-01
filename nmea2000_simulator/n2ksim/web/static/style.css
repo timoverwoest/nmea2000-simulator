@@ -580,6 +580,32 @@ a {
   block-size: 100%;
 }
 
+.scene {
+  block-size: clamp(280px, 60dvb, 900px);
+}
+
+.scene .map-buttons {
+  grid-template-columns: repeat(2, auto);
+}
+
+.scene-canvas {
+  display: block;
+  inline-size: 100%;
+  block-size: 100%;
+  cursor: grab;
+  touch-action: none;
+}
+
+.scene-canvas:focus-visible {
+  outline-offset: -3px;
+}
+
+.dialog:has(.scene) {
+  inline-size: min(1400px, 100% - 2 * var(--ha-space-2));
+  max-block-size: 96dvb;
+  padding: var(--ha-space-4);
+}
+
 .map-buttons {
   position: absolute;
   top: var(--ha-space-2);

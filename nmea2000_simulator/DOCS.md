@@ -107,7 +107,8 @@ beschrijving van Canboat.
   - *Voorbeeldboot*: acht apparaten van Airmar, Garmin, B&G, Raymarine en Yacht Devices, met log,
     diepte, helling, trim, watertemperatuur, wind, kompas, roer, gps en AIS. De windmeter zendt alleen
     schijnbare wind; ware wind moet de server zelf berekenen.
-- **Kaart:** de boot op een zeekaart, met alle verzonden en ontvangen gegevens.
+- **Kaart:** de boot op een zeekaart, met alle verzonden en ontvangen gegevens. Van hier open je ook het
+  [3D-beeld](#3d-beeld).
 - **Instrumenten:** de voorbeeldboot aanpassen, importeren en exporteren.
 - **Jacht:** de afmetingen, de polar, de meetfouten van de sensoren, en grafieken daarvan.
 - **Zenden:** alle PGN's, met zoeken en filteren. Per PGN zet je het zenden aan of uit, en stel je
@@ -146,6 +147,27 @@ De lengte hoort bij de snelheid, niet bij een afstand op de kaart. Zeer hoge sne
   OpenSeaMap** bij **Positie en live gegevens** uit als je geen kaartbeeld wilt ophalen.
 
 Gebruik de kaart nooit om te navigeren.
+
+### 3D-beeld
+
+Met **Open het 3D-beeld** onder de kaart zie je het jacht varen, met golven, boeggolf, kielzog en buiswater.
+
+- **Het jacht** heeft de afmetingen die je bij [Jacht](#het-jacht) invult. Het is geen exacte tekening van je boot.
+- **De zeilen** staan aan lij en volgen de schijnbare wind. Te hoog aan de wind klapperen ze, en bij harde wind zijn ze
+  kleiner. Op de motor, voor anker en in de haven zijn ze gestreken.
+- **Helling, koers, roer en snelheid** komen uit de simulatie. Stampen en rollen horen bij de getekende golven en kunnen
+  verschillen van wat de sensoren zenden.
+- **De golven** hebben de hoogte, periode en richting van de echte golven. Zijn die niet bekend, dan schat het beeld ze uit
+  de wind.
+- **Zon en nacht** kloppen met de plek en het moment. In het donker voert de boot navigatielichten.
+
+Sleep om rond de boot te draaien, ook onder water. Knijp of scrol om te zoomen. Het kan ook met de
+knoppen in het beeld, of met de pijltjestoetsen, plus en min; Home gaat terug naar het eerste beeld. Met **Pauze** staat
+alles stil.
+
+Je telefoon, tablet of computer tekent het beeld zelf, dus Home Assistant heeft er geen extra werk aan. Het kost op een
+telefoon wel batterij. Gaat het tekenen te langzaam, dan wordt het beeld vanzelf minder scherp. Vraagt je apparaat om minder
+beweging, dan zijn de golven lager en is er geen buiswater. Zonder WebGL 2 meldt de pagina dat het niet kan.
 
 ## Waar een waarde vandaan komt
 

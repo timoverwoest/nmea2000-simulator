@@ -30,6 +30,7 @@ Signal K server or a Home Assistant for a boat at home, over Wi-Fi.
   decides what goes first.
 - **A warning when the bus is overloaded**, because that can then happen on board as well.
 - **Protection** against overload of your Home Assistant.
+- **3D view** of the yacht at sea, with waves, sails, and wake. Your own device draws it.
 - **Web interface** in Home Assistant, in English and Dutch, with all settings.
 
 ![Diagram: a simulated boat, a gateway with three servers, and the connected apps and servers](docs/images/setup-en.svg)
@@ -58,6 +59,10 @@ Under **Map**, you see where the boat sails, and where each value comes from:
 Map data © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, sea marks ©
 [OpenSeaMap](https://www.openseamap.org/) contributors (CC BY-SA).
 
+Below the map, you open the 3D view:
+
+![The yacht at sea in 3D, heeling close to the wind with full sails and a wake](docs/images/scene.jpg)
+
 When there is more traffic than the bus can carry, every page shows a warning:
 
 ![The warning about an overloaded bus, with the delay and the PGNs which miss values](docs/images/overload-en.png)
@@ -70,8 +75,8 @@ Under **Connections**, you set up the gateway. **As on board** restores the defa
 
 | Part | Status on 2027-01-01 |
 | --- | --- |
-| Version | 0.11.0 |
-| Tests | 630 passed on macOS and in the CI, including real TCP and UDP connections |
+| Version | 0.12.0 |
+| Tests | 632 passed on macOS and in the CI, including real TCP and UDP connections |
 | Web interface | checked in a browser: wide and phone, light and dark, English and Dutch |
 | Load | measured on a Mac: about 4% of a processor core with three clients, 26% when two clients flood the app; on an Intel NUC with Home Assistant 7 to 8% of a core and 39 MB of memory with only Signal K connected |
 | Build as an app | the CI builds the image for amd64, starts it, and checks every port; version 0.2.0 runs on an Intel NUC with Home Assistant; **not tested yet** on aarch64 |

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.12.0 - 2027-01-01
+
+- **Je jacht in 3D.** Open onder de kaart een bewegend beeld van de boot op zee, en draai eromheen, ook onder water. Romp,
+  kiel, mast en zeilen volgen de afmetingen bij **Jacht**. Helling, roer en zeilstand volgen de simulatie.
+- **Met golven, kielzog, buiswater en daglicht.** De golven hebben de hoogte, periode en richting van de simulatie. In het
+  donker voert de boot navigatielichten.
+- **Zonder extra werk voor Home Assistant.** Je telefoon of computer tekent het beeld, en alleen zolang het open is.
+
 ## 0.11.0 - 2027-01-01
 
 - **Ontwijken van land en ondiep water kan uit.** Onder **Ondiep water** zet je het uit om de computer te ontlasten. De app
