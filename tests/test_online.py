@@ -212,6 +212,15 @@ async def until(condition):
             await asyncio.sleep(0.02)
 
 
+async def test_same_position_again_gets_new_conditions(service, start):
+    app = await start()
+    world = app.simulator.world
+    await until(lambda: world.tides and world.sounding)
+    world.place(*world.start)
+    assert world.tides is None
+    await until(lambda: world.tides and world.sounding)
+
+
 async def test_boat_gets_the_real_conditions(service, start):
     app = await start()
     world = app.simulator.world
@@ -638,6 +647,7 @@ def test_new_settings_survive_a_restart(database, codec):
         "tacking": "fixed",
         "tack_length": 1.5,
         "keel_clearance": 2,
+        "tide_use": "expected",
         "performance": 85,
         "performance_variation": 5,
         "real_surroundings": False,
@@ -668,6 +678,7 @@ def test_new_settings_survive_a_restart(database, codec):
         {"tacking": "never"},
         {"tack_length": 0},
         {"keel_clearance": -1},
+        {"tide_use": "highest"},
     ],
 )
 def test_impossible_settings_are_refused(database, codec, wish):

@@ -1,4 +1,4 @@
-"""Plans the way to the waypoint, on a chart with the real depths.
+"""Draws a chart with the real depths, and plans the way to the waypoint on it.
 
 A chart of the whole way has large cells, so a narrow channel can be missing. That is
 why the first miles are planned again on a detailed chart, which moves with the boat.
@@ -9,6 +9,7 @@ from __future__ import annotations
 from array import array
 import asyncio
 from collections.abc import Callable
+from dataclasses import replace
 from itertools import pairwise
 import logging
 import math
@@ -16,16 +17,17 @@ from typing import Any
 
 import aiohttp
 
-from ..simulation.chart import Area, Chart, Place
+from ..simulation.chart import NEVER, STEPS, Area, Chart, Place
 from ..simulation.geometry import (
     METERS_PER_DEGREE,
     NAUTICAL_MILE,
     angle_between,
     distance,
 )
+from ..simulation.lookout import Halt
 from ..simulation.performance import velocities
-from ..simulation.router import Speeds, Way, find_way
-from ..simulation.world import Steering, World
+from ..simulation.router import Speeds, Way, find_barrier, find_way
+from ..simulation.world import Steering, TideUse, World
 from .depths import area_around, area_near, fetch
 from .source import SOURCE_ERRORS, Addresses, State, Status
 
@@ -37,6 +39,8 @@ _NEAR = 5 * NAUTICAL_MILE
 _REFRESH = 2 * NAUTICAL_MILE
 _WIND_TURN = math.radians(25)
 _LOST_SECONDS = 60
+# At the end of a way, the tide can open the rest later.
+_END_SECONDS = 1800
 # Room for a detour on the chart of the whole way.
 _MIN_MARGIN = 10 * NAUTICAL_MILE
 _MARGIN = 0.3
@@ -50,7 +54,7 @@ type _Heights = tuple[Area, array[float]]
 
 
 class RoutePlanner:
-    """Gives the boat a chart and a safe way, as long as it sails to a waypoint."""
+    """Gives the boat a chart, and a safe way when it sails to a waypoint."""
 
     def __init__(
         self,
@@ -69,6 +73,10 @@ class RoutePlanner:
         self._place: Place = (0.0, 0.0)
         self._wind = 0.0
         self._wide: _Heights | None = None
+        self._near: _Heights | None = None
+        self._near_place: Place = (0.0, 0.0)
+        # Why there is no way to the waypoint.
+        self._barrier: dict[str, Any] | None = None
         self.status = Status(clock)
 
     async def run(self, session: aiohttp.ClientSession) -> None:
@@ -91,99 +99,166 @@ class RoutePlanner:
                 distance(*one, *other) for one, other in pairwise([here, *places])
             )
             / NAUTICAL_MILE,
+            "waiting": 0 if way is None else way.waiting / 3600,
+            "barrier": self._barrier,
+            # Without a way, the boat can still avoid what it sees on the chart.
+            "has_chart": world.chart is not None,
         }
 
     def _wishes(self) -> tuple[Any, ...]:
         """Return everything which makes the present way useless when it changes."""
         world = self._world
+        if world.steering is not Steering.WAYPOINT:
+            return world.voyage, world.needed_depth
         return (
-            world.start,
+            world.voyage,
+            world.needed_depth,
             world.waypoint,
             world.origin,
-            world.needed_depth,
             world.scenario,
             world.polar,
+            world.tide_use,
+            world.misses_tide,
         )
 
     def _is_due(self) -> bool:
         world, now = self._world, self._clock()
-        if now < self.status.retry_at:
+        if now < self.status.retry_at or world.is_at_rest:
             return False
         if self._key != self._wishes() or self.status.state is State.ERROR:
             return True
-        if self.status.state is not State.LIVE:
-            return False
-        if world.is_lost and now - self._planned > _LOST_SECONDS:
-            return True
         here = (world.latitude, world.longitude)
+        if distance(*self._place, *here) > _REFRESH:
+            return True
+        if self.status.state is not State.LIVE or world.way is None:
+            return False
+        halt, waited = world.lookout.halt, now - self._planned
+        if halt is Halt.END:
+            return waited > _END_SECONDS
+        if (world.is_lost or halt is Halt.SHALLOW) and waited > _LOST_SECONDS:
+            return True
         turn = abs(angle_between(self._wind, world.pilot.wind_direction))
-        return distance(*self._place, *here) > _REFRESH or turn > _WIND_TURN
+        return turn > _WIND_TURN
 
     async def update(self, session: aiohttp.ClientSession) -> None:
-        """Plan the way, when that is needed."""
+        """Draw the chart and plan the way, when that is needed."""
         world = self._world
-        if not self._is_wanted() or world.steering is not Steering.WAYPOINT:
+        if not self._is_wanted():
             if self.status.state is not State.OFF:
                 self.status.reset(State.OFF)
-                self._key = self._wide = None
+                self._key = self._wide = self._near = self._barrier = None
                 world.follow(None, None)
             return
         if not self._is_due():
             return
         key = self._wishes()
         if key != self._key:
-            self._key, self._wide = key, None
+            self._key, self._wide, self._barrier = key, None, None
             self.status.reset(State.WAITING)
-            world.follow(None, None)
+            # The old chart is better than none, until the new one is there.
+            world.follow(world.chart, None)
         try:
-            found = await self._plan(session)
+            chart, way = await self._plan(session)
         except SOURCE_ERRORS as err:
             _LOGGER.info("No chart: %s", err or type(err).__name__)
             self.status.fail()
             return
-        if key != self._wishes():
+        if key != self._wishes() or not self._is_wanted():
             # The user changed something in the meantime: once more.
             return
-        if found is None:
-            world.follow(None, None)
-            self.status.succeed(State.NOTHING)
-            return
-        world.follow(*found)
-        self.status.succeed()
+        world.follow(chart, way)
+        is_ready = chart is not None and (
+            way is not None or world.steering is not Steering.WAYPOINT
+        )
+        self.status.succeed(State.LIVE if is_ready else State.NOTHING)
 
-    async def _plan(self, session: aiohttp.ClientSession) -> tuple[Chart, Way] | None:
-        """Return a chart of the surroundings and the way, or None when unknown."""
+    async def _plan(
+        self, session: aiohttp.ClientSession
+    ) -> tuple[Chart | None, Way | None]:
+        """Return a chart of the surroundings and the way, as far as they are known."""
         world = self._world
         here, goal = (world.latitude, world.longitude), world.waypoint
         needed = world.needed_depth
         self._place, self._planned = here, self._clock()
         self._wind = world.pilot.wind_direction
-        speeds = Speeds(*velocities(world))
-        area = area_near(here, _NEAR)
-        if area is None or distance(*here, *goal) > _FARTHEST:
-            return None
-        heights = await fetch(session, self._address, area)
-        chart = await asyncio.to_thread(Chart.draw, area, heights, needed)
+        near = await self._surroundings(session, here)
+        if near is None:
+            return None, None
+        area = near[0]
+        chart = await asyncio.to_thread(Chart.draw, *near, needed)
+        if (
+            world.steering is not Steering.WAYPOINT
+            or distance(*here, *goal) > _FARTHEST
+        ):
+            return chart, None
+        speeds, tides = Speeds(*velocities(world)), world.tidetable()
+        now = world.clock()
+
+        async def find(chart: Chart, end: Place) -> Way | None:
+            way = await asyncio.to_thread(find_way, chart, here, end, speeds, tides)
+            if way is None:
+                return None
+            pauses = tuple(pause and now + pause for pause in way.pauses)
+            return replace(way, pauses=pauses)
+
+        self._barrier = None
         if area.holds(goal, _EDGE_CELLS):
-            way = await asyncio.to_thread(find_way, chart, here, goal, speeds)
+            way = await find(chart, goal)
             if way is not None and way.complete:
                 return chart, way
         wide = await self._whole_way(session, here, goal)
         if wide is None:
-            return None
+            return chart, None
         whole = await asyncio.to_thread(Chart.draw, *wide, needed)
-        far = await asyncio.to_thread(find_way, whole, here, goal, speeds)
+        far = await find(whole, goal)
         if far is None:
-            return None
+            return chart, None
+        if not far.complete:
+            await self._explain(whole, here, goal)
         end, rest = _leave(area, here, far.places)
-        way = await asyncio.to_thread(find_way, chart, here, end, speeds)
+        way = await find(chart, end)
         if way is None:
-            return None
-        if not rest:
-            return chart, Way(way.places, way.complete and far.complete)
-        if way.complete or distance(*way.places[-1], *end) < _CLOSE:
-            return chart, Way((*way.places, *rest), far.complete)
-        return chart, way
+            return chart, None
+        if rest and (way.complete or distance(*way.places[-1], *end) < _CLOSE):
+            pauses = (*way.pauses, *far.pauses[-len(rest) :])
+            return chart, replace(far, places=(*way.places, *rest), pauses=pauses)
+        if far.complete and not way.complete:
+            # Only the detailed chart shows what is in the way.
+            await self._explain(chart, here, end)
+        return chart, replace(way, complete=way.complete and not rest and far.complete)
+
+    async def _explain(self, chart: Chart, here: Place, goal: Place) -> None:
+        """Find out how much water is missing on the best way to the waypoint."""
+        world = self._world
+        found = await asyncio.to_thread(
+            find_barrier, chart, here, goal, world.tide_level()
+        )
+        if found is None:
+            return
+        place, rise = found
+        high = world.highest_level()
+        counted = high if world.tide_use is TideUse.EXPECTED else 0
+        self._barrier = {
+            "place": list(place),
+            # With the highest tide the boat counts on; unknown when it is high land.
+            "depth": None
+            if rise == NEVER
+            else world.needed_depth + (counted - rise) / STEPS,
+            "needed": world.needed_depth,
+            "tide_helps": world.tide_use is TideUse.LOWEST and 0 < rise <= high,
+        }
+
+    async def _surroundings(
+        self, session: aiohttp.ClientSession, here: Place
+    ) -> _Heights | None:
+        """Return the depths around the boat, and keep them for the next plan."""
+        if self._near is None or distance(*self._near_place, *here) > _REFRESH:
+            area = area_near(here, _NEAR)
+            if area is None:
+                return None
+            self._near = area, await fetch(session, self._address, area)
+            self._near_place = here
+        return self._near
 
     async def _whole_way(
         self, session: aiohttp.ClientSession, here: Place, goal: Place

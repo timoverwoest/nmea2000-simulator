@@ -14,10 +14,10 @@ from functools import lru_cache
 import math
 import random
 import time
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from . import sensors
-from .chart import EDGE, SHALLOW, Chart, Place
+from .chart import GOOD, NARROW, SHALLOW, Chart, Place
 from .geometry import (
     FULL_CIRCLE,
     KNOT,
@@ -29,12 +29,13 @@ from .geometry import (
     move,
     wrap,
 )
+from .lookout import Halt, Lookout, in_steps
 from .pilot import ARRIVAL, LOOK_AHEAD, Pilot
 from .polar import Polar, targets
+from .router import TIDE_STEP, Tidetable, Way, nearest_water
 from .yacht import Yacht
 
 if TYPE_CHECKING:
-    from .router import Way
     from .tides import Tides
     from .traffic import Traffic
 
@@ -65,9 +66,15 @@ _HEEL_SECONDS = 3
 _MAX_WIND_TURN = math.radians(15)
 # The rudder needs water flowing past; the sails help a little at a standstill.
 _MIN_FLOW = 1.5 * KNOT
+# Without speed, the boat will soon have at least this one.
+_USUAL_SPEED = 3 * KNOT
 # How often the helmsman looks at the chart.
-_LOOK_SECONDS = 5
+_LOOK_SECONDS = 2
 _VERY_NEAR = 30
+# Back to the planned line, at a place this far ahead on it.
+_LINE_AHEAD = (200, 100, 50, 0)
+# A plan counts on the predictions this far ahead.
+_TIDE_HORIZON = 48 * 3600
 # How fast the helm turns, and how far an autopilot turns it.
 _HELM_RATE = math.radians(15)
 _MAX_PILOT_RUDDER = math.radians(20)
@@ -90,6 +97,13 @@ class Tacking(StrEnum):
     # As late as possible, so as few times as possible.
     FASTEST = "fastest"
     FIXED = "fixed"
+
+
+class TideUse(StrEnum):
+    """With which height of the tide the boat decides where it can sail."""
+
+    LOWEST = "lowest"
+    EXPECTED = "expected"
 
 
 class Steering(StrEnum):
@@ -242,12 +256,15 @@ class World:
 
     # Position on open water: the German Bight.
     start: tuple[float, float] = _START
+    # Counts the new starts, because one can be at the same place as before.
+    voyage: int = 0
     # Where the user wants to go, and where that leg began.
     destination: tuple[float, float] | None = None
     tacking: Tacking = Tacking.FASTEST
     tack_length: float = NAUTICAL_MILE
-    # The water which must stay below the keel at the lowest tide.
+    # The water which must stay below the keel, and the tide to count on.
     keel_clearance: float = 1
+    tide_use: TideUse = TideUse.LOWEST
     origin: tuple[float, float] = _START
     latitude: float = _START[0]
     longitude: float = _START[1]
@@ -311,11 +328,16 @@ class World:
         repr=False,
     )
     pilot: Pilot = field(default_factory=Pilot, init=False, repr=False)
+    lookout: Lookout = field(default_factory=Lookout, init=False, repr=False)
     # The depths around the boat, and the safe way to the waypoint, when known.
     chart: Chart | None = field(default=None, init=False, repr=False)
     way: Way | None = field(default=None, init=False, repr=False)
     # Whether something shallow lies before the next place of that way.
     is_lost: bool = field(default=False, init=False)
+    # Where the boat steers for on its way.
+    aim: Place | None = field(default=None, init=False)
+    # How far a boat in shallow water may go on, and on which level of the tide.
+    _way_out: tuple[float, int] = field(default=(0, 0), init=False, repr=False)
     _next_look: float = field(default=0, init=False, repr=False)
     _zigzag_side: int = field(default=1, init=False, repr=False)
     _wave_phase: float = field(default=0, init=False, repr=False)
@@ -329,9 +351,16 @@ class World:
     # -- Derived values ---------------------------------------------------
 
     @property
+    def activity(self) -> Scenario:
+        """Return what the boat does now: it anchors before shallow water."""
+        if self.lookout.halt is not None:
+            return Scenario.ANCHORED
+        return self.scenario
+
+    @property
     def under_way(self) -> bool:
         """Return whether the boat moves through the water."""
-        return self.scenario in {Scenario.SAILING, Scenario.MOTORING}
+        return self.activity in {Scenario.SAILING, Scenario.MOTORING}
 
     @property
     def engine_running(self) -> bool:
@@ -354,7 +383,7 @@ class World:
     @property
     def leeway(self) -> float:
         """Return how far the boat slips off its heading; to starboard is positive."""
-        if self.scenario is not Scenario.SAILING:
+        if self.activity is not Scenario.SAILING:
             return 0.0
         return self.yacht.design.leeway(self.heel, self.speed_water)
 
@@ -437,6 +466,106 @@ class World:
         return self.yacht.design.draft + self.keel_clearance
 
     @property
+    def is_at_rest(self) -> bool:
+        """Return whether the user wants the boat to stay where it is."""
+        return self.scenario in {Scenario.MOORED, Scenario.ANCHORED}
+
+    @property
+    def orders(self) -> tuple[Any, ...]:
+        """Return the wishes which decide where a boat without a waypoint goes."""
+        return (
+            self.voyage,
+            self.scenario,
+            self.steering,
+            self.target_heading,
+            self.steer_wind_angle,
+            self.rudder_angle,
+            self.needed_depth,
+            self.tide_use,
+        )
+
+    @property
+    def next_place(self) -> Place:
+        """Return where the boat goes first on its way to the waypoint."""
+        if self.way is None:
+            return self.waypoint
+        return self.aim or self.way.places[0]
+
+    @property
+    def next_distance(self) -> float:
+        """Return how far that place is."""
+        return self._away(self.next_place)
+
+    @property
+    def is_at_end(self) -> bool:
+        """Return whether the boat is as close to its waypoint as it can come."""
+        return (
+            self.way is not None
+            and not self.way.complete
+            and self._away(self.way.places[-1]) < ARRIVAL
+        )
+
+    def fixed_turn(self, speed: float) -> float | None:
+        """Return the rate of turn with a fixed rudder, or None when it moves."""
+        if self.steering is not Steering.FIXED_RUDDER:
+            return None
+        return speed / self.yacht.design.length * self.rudder_angle
+
+    def tide_level(self, seconds: float = 0) -> int:
+        """Return the tide on which the boat counts later, in steps of the chart."""
+        if self.tide_use is TideUse.LOWEST:
+            return 0
+        return self._predicted_level(seconds)
+
+    @property
+    def misses_tide(self) -> bool:
+        """Return whether the boat counts on a tide which is not known yet."""
+        return self.tide_use is TideUse.EXPECTED and self.tides is None
+
+    def level_ahead(self, meters: float) -> int:
+        """Return the tide on which the boat counts when it has sailed so far.
+
+        A boat which already lies in shallow water may go on where it is not worse, but
+        only as far as it takes to get out.
+        """
+        level = self.tide_level(meters / max(self.speed_water, _USUAL_SPEED))
+        if meters <= self._way_out[0]:
+            return max(level, self._way_out[1])
+        return level
+
+    def _find_way_out(self, chart: Chart) -> tuple[float, int]:
+        """Return how far a boat in shallow water may go on, and on which level."""
+        here = chart.area.cell((self.latitude, self.longitude))
+        rise, level = chart.rise(here), self.tide_level()
+        if rise <= level:
+            return 0, 0
+        water = nearest_water(chart, here, level)
+        if water is None:
+            return math.inf, rise
+        return self._away(chart.area.place(water)) + chart.area.cell_height, rise
+
+    def tidetable(self) -> Tidetable:
+        """Return the tide on which a plan can count."""
+        levels = []
+        if self.tide_use is TideUse.EXPECTED and self.tides is not None:
+            now = self.clock()
+            for seconds in range(0, _TIDE_HORIZON, TIDE_STEP):
+                if not self.tides.covers(now + seconds):
+                    break
+                levels.append(self.tide_level(seconds))
+        return Tidetable(levels)
+
+    def highest_level(self) -> int:
+        """Return the highest tide in a plan, whether the boat counts on it or not."""
+        return max(map(self._predicted_level, range(0, _TIDE_HORIZON, TIDE_STEP)))
+
+    def _predicted_level(self, seconds: float) -> int:
+        moment = self.clock() + seconds
+        if self.tides is None or not self.tides.covers(moment):
+            return 0
+        return in_steps(self.tides.height(moment))
+
+    @property
     def cruising_speed(self) -> float:
         """Return the speed under engine."""
         return _MOTORING * self.yacht.design.hull_speed
@@ -485,9 +614,11 @@ class World:
             target.latitude = clamp(target.latitude + north, -85, 85)
             target.longitude = (target.longitude + east + 180) % 360 - 180
         self.start = self.latitude, self.longitude = latitude, longitude
+        self.voyage += 1
         self.traffic = None
         self.origin, self.destination = self.start, None
         self.pilot = Pilot()
+        self.lookout.relax()
         self.follow(None, None)
         self.forget_surroundings()
 
@@ -496,11 +627,12 @@ class World:
         self.origin = self.latitude, self.longitude
         self.destination = latitude, longitude
         self.pilot.side = 0
-        self.follow(None, None)
+        self.follow(self.chart, None)
 
     def follow(self, chart: Chart | None, way: Way | None) -> None:
         """Sail along this way; without one, straight to the waypoint."""
         self.chart, self.way, self.is_lost = chart, way, False
+        self.aim = None
 
     def steer(self, steering: Steering) -> None:
         """Steer in another way; the leg to a waypoint begins where the boat is now."""
@@ -554,22 +686,23 @@ class World:
         )
 
     def _step_steering(self, seconds: float) -> None:
-        if self.scenario is Scenario.MOORED:
+        self._keep_watch()
+        if self.activity is Scenario.MOORED:
             self.rudder = self.rate_of_turn = 0
             return
-        if self.scenario is Scenario.ANCHORED:
+        if self.activity is Scenario.ANCHORED:
             # The wind and the current turn the boat, not the rudder.
             self.rudder = 0
             swing = math.radians(18) * math.sin(self.time / 40)
-            error = angle_between(self.heading, self._anchored_direction() + swing)
+            goal = self._anchored_direction() + swing
+            if self.steering is Steering.WAYPOINT and self.lookout.halt is Halt.SHALLOW:
+                # There is no room for a turn: the crew does that on the spot.
+                goal = self._heading_to_steer()
+            error = angle_between(self.heading, goal)
             wanted_rate = clamp(0.25 * error, -math.radians(6), math.radians(6))
         else:
             self._yaw.step(self.time, seconds, self._random)
-            self._check_arrival()
-            if self.time >= self._next_look:
-                self._next_look = self.time + _LOOK_SECONDS
-                self._follow_way()
-            self.ordered_heading = self._heading_to_steer()
+            self.ordered_heading = _known(self.lookout.detour, self._heading_to_steer())
             helm = _HELM_RATE * seconds
             self.rudder += clamp(self._helm() - self.rudder, -helm, helm)
             # A boat turns faster with more speed and more rudder.
@@ -579,6 +712,29 @@ class World:
         self.rate_of_turn += (wanted_rate - self.rate_of_turn) * blend
         self.heading = wrap(self.heading + self.rate_of_turn * seconds)
 
+    def _keep_watch(self) -> None:
+        """Look at the chart now and then, as long as the user wants to sail."""
+        if self.is_at_rest:
+            self.lookout.relax()
+            return
+        self._check_arrival()
+        if self.time < self._next_look:
+            return
+        self._next_look = self.time + _LOOK_SECONDS
+        if self.chart is None:
+            self.lookout.relax()
+            return
+        self._way_out = self._find_way_out(self.chart)
+        self._follow_way()
+        if self.steering is not Steering.WAYPOINT:
+            self.lookout.watch_course(self, self.chart, self._heading_to_steer())
+        else:
+            sailing = self.scenario is Scenario.SAILING
+            closest = self._best_angles()[0] if sailing else 0
+            self.lookout.watch_way(self, self.chart, self._heading_to_steer(), closest)
+            if self.lookout.detour is not None:
+                self.pilot.turn_to(self.lookout.detour)
+
     def _away(self, place: Place) -> float:
         return distance(self.latitude, self.longitude, *place)
 
@@ -587,19 +743,55 @@ class World:
         if self.way is None or self.chart is None:
             return
         here, chart = (self.latitude, self.longitude), self.chart
-        places = self.way.places
+        places, pauses, origin = self.way.places, self.way.pauses, self.way.origin
         while len(places) > 1:
             one, other = places[:2]
-            ahead, away = chart.safety(here, other), self._away(one)
-            safest = min(chart.safety(here, one), chart.safety(one, other))
-            sees = chart.area.holds(other) and ahead >= max(safest, EDGE)
-            # Turning early at a corner of the land would cut it off.
-            passes = away < ARRIVAL and (ahead != SHALLOW or away < _VERY_NEAR)
-            if not (sees or passes):
+            away = self._away(one)
+            if away >= ARRIVAL and not chart.area.holds(other):
                 break
-            places = places[1:]
-        self.way = replace(self.way, places=places)
-        self.is_lost = chart.safety(here, places[0]) == SHALLOW
+            ahead = chart.leg(here, other, self.level_ahead)
+            after = chart.leg(
+                one, other, lambda meters, off=away: self.level_ahead(off + meters)
+            )
+            safest = min(chart.leg(here, one, self.level_ahead), after)
+            sees = chart.area.holds(other) and ahead >= max(safest, GOOD)
+            # Turning early at a corner of the land would cut it off.
+            passes = away < _VERY_NEAR or (
+                away < ARRIVAL and ahead >= max(after, NARROW)
+            )
+            if pauses[1]:
+                # The boat waits at this place, and not somewhere before it.
+                sees, passes = False, away < ARRIVAL
+            if pauses[0] > self.clock() or not (sees or passes):
+                break
+            origin = here if sees else one
+            places, pauses = places[1:], pauses[1:]
+        self.way = replace(self.way, places=places, pauses=pauses, origin=origin)
+        self.aim = self._find_aim(chart, here)
+        self.is_lost = self.aim is None and self.lookout.halt is not Halt.TIDE
+
+    def _find_aim(self, chart: Chart, here: Place) -> Place | None:
+        """Return the place to steer for, or None when shallow water is in between.
+
+        Beside the planned line, the boat may have to go back to it first.
+        """
+        origin, end = self.way.origin, self.way.places[0]
+        if chart.safety(here, end, self.level_ahead, LOOK_AHEAD) != SHALLOW:
+            return end
+        length = distance(*origin, *end)
+        if not length:
+            return None
+        off = angle_between(bearing(*origin, *end), bearing(*origin, *here))
+        sailed = distance(*origin, *here) * math.cos(off)
+        for ahead in _LINE_AHEAD:
+            part = clamp((sailed + ahead) / length, 0, 1)
+            place = (
+                origin[0] + (end[0] - origin[0]) * part,
+                origin[1] + (end[1] - origin[1]) * part,
+            )
+            if chart.safety(here, place, self.level_ahead) != SHALLOW:
+                return place
+        return None
 
     def _room(self, heading: float, side: int) -> float:
         """Return how far the boat can sail on this heading, up to some limit."""
@@ -611,15 +803,14 @@ class World:
         north = speed * math.cos(course) + self.current[0]
         east = speed * math.sin(course) + self.current[1]
         here = self.latitude, self.longitude
-        return self.chart.room(here, math.atan2(east, north), LOOK_AHEAD)
+        track = math.atan2(east, north)
+        return self.chart.room(here, track, LOOK_AHEAD, self.level_ahead)
 
     def _check_arrival(self) -> None:
         """At the waypoint, sail on as an autopilot does, and leave it to the crew."""
         if self.steering is not Steering.WAYPOINT:
             return
-        # The way can end before a waypoint on land.
-        end = self.way.places[-1] if self.way else self.waypoint
-        if self._away(end) < ARRIVAL:
+        if self.waypoint_distance < ARRIVAL:
             self.steering, self.target_heading = Steering.KEEP_HEADING, self.heading
 
     def _helm(self) -> float:
@@ -647,28 +838,32 @@ class World:
             return wrap(self.pilot.wind_direction - self.steer_wind_angle)
         if self.steering is not Steering.WAYPOINT:
             return self.target_heading
-        goal = self.way.places[0] if self.way else self.waypoint
         direct = self.pilot.direct(
-            bearing(self.latitude, self.longitude, *goal),
+            bearing(self.latitude, self.longitude, *self.next_place),
             self.speed_water,
             self.current,
             self.leeway,
         )
         if self.scenario is not Scenario.SAILING:
             return direct
+        up, down = self._best_angles()
+        return self.pilot.sailing(
+            direct,
+            up,
+            down,
+            self.leeway,
+            self.tack_length if self.tacking is Tacking.FIXED else math.inf,
+            self._room,
+        )
+
+    def _best_angles(self) -> tuple[float, float]:
+        """Return the best angles to windward and to leeward in this wind."""
         best = best_angles(
             self.polar,
             self.yacht.design.hull_speed,
             max(1, round(self.pilot.wind_speed / KNOT)),
         )
-        return self.pilot.sailing(
-            direct,
-            math.radians(best["up"]["angle"]),
-            math.radians(best["down"]["angle"]),
-            self.leeway,
-            self.tack_length if self.tacking is Tacking.FIXED else math.inf,
-            self._room,
-        )
+        return math.radians(best["up"]["angle"]), math.radians(best["down"]["angle"])
 
     def _anchored_direction(self) -> float:
         """Return where a boat at anchor points: into the wind and the current."""
@@ -681,11 +876,11 @@ class World:
 
     def _step_speed(self, seconds: float) -> None:
         wanted = 0.0
-        if self.scenario is Scenario.MOTORING:
+        if self.activity is Scenario.MOTORING:
             wanted = self.cruising_speed * self.engine_rpm / _CRUISE_RPM
-        elif self.scenario is Scenario.SAILING:
+        elif self.activity is Scenario.SAILING:
             wanted = self.polar_speed * self.performance_now
-        elif self.scenario is Scenario.ANCHORED:
+        elif self.activity is Scenario.ANCHORED:
             # The boat lies still, and the log measures the water which flows past.
             wanted = max(
                 0.0, -self.current_drift * math.cos(self.current_set - self.heading)
@@ -695,12 +890,12 @@ class World:
 
     def _step_motion(self, seconds: float) -> None:
         wanted = 0.0
-        if self.scenario is Scenario.SAILING:
+        if self.activity is Scenario.SAILING:
             wanted = self.yacht.design.heel(*self.apparent_wind)
         blend = 1 - math.exp(-seconds / _HEEL_SECONDS)
         self.heel += (wanted - self.heel) * blend
         # In a harbor there are hardly any waves; a sudden change would be a jolt.
-        shelter = 0.2 if self.scenario is Scenario.MOORED else 1.0
+        shelter = 0.2 if self.activity is Scenario.MOORED else 1.0
         self._shelter += (shelter - self._shelter) * blend
         before = self.roll, self.pitch
         roll, self.pitch, self.heave = self._in_waves(seconds, self._shelter)
@@ -767,7 +962,7 @@ class World:
                 )
 
     def _step_engine(self, seconds: float) -> None:
-        wanted = _CRUISE_RPM if self.scenario is Scenario.MOTORING else 0
+        wanted = _CRUISE_RPM if self.activity is Scenario.MOTORING else 0
         self.engine_rpm += (wanted - self.engine_rpm) * (1 - math.exp(-seconds / 4))
         if wanted == 0 and self.engine_rpm < _IDLE_RPM / 2:
             self.engine_rpm = 0
@@ -790,7 +985,7 @@ class World:
             self.water_level = 95
         if self.waste_level > 95:
             self.waste_level = 5
-        charging = self.engine_running or self.scenario is Scenario.MOORED
+        charging = self.engine_running or self.activity is Scenario.MOORED
         load = 5 + sum(self.switches) * 0.8
         supply = 45 * clamp((100 - self.battery_charge) / 20, 0.12, 1)
         self.battery_current = (supply if charging else 0) - load
@@ -835,7 +1030,7 @@ class World:
             north, east = self.tides.current(now)
             self.current_set = wrap(math.atan2(east, north))
             self.current_drift = math.hypot(north, east)
-        if self.scenario is Scenario.MOORED:
+        if self.activity is Scenario.MOORED:
             # A harbor has the tide, and shelters from the current.
             self.current_drift = 0.0
 

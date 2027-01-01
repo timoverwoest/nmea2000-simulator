@@ -36,7 +36,7 @@ from ..simulation.performance import polar_table, upwind
 from ..simulation.polar import Polar
 from ..simulation.profiles import PROFILE_KEYS
 from ..simulation.simulator import Simulator
-from ..simulation.world import ZERO_CELSIUS, Scenario, Steering, Tacking
+from ..simulation.world import ZERO_CELSIUS, Scenario, Steering, Tacking, TideUse
 from ..simulation.yacht import Yacht, limits
 from ..store import Store
 from ..watchdog import MAX_CPU_PERCENT, Watchdog
@@ -210,6 +210,7 @@ class WebServer:
                 "scenarios": [item.value for item in Scenario],
                 "steerings": [item.value for item in Steering],
                 "tackings": [item.value for item in Tacking],
+                "tide_uses": [item.value for item in TideUse],
                 "max_cpu": MAX_CPU_PERCENT,
             }
         )
@@ -296,6 +297,10 @@ class WebServer:
             },
             "online": self._online.summary(),
             "route": self._online.routes.summary(),
+            # Why the boat waits at anchor, and until when.
+            "halt": None
+            if world.lookout.halt is None
+            else {"reason": world.lookout.halt.value, "until": world.lookout.until},
             "live": {
                 "wind": real.wind_speed is not None,
                 "depth": world.real_depth is not None,

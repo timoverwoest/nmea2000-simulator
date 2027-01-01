@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.10.0 - 2027-01-01
+
+- **De boot let op ondiep water, hoe je ook stuurt.** Bij koers houden, op de wind, slingeren en vast roer stopt hij en gaat
+  hij voor anker. Kies een veilige koers, en hij vaart verder. Op weg naar een waypoint gaat hij overstag of wijkt hij uit.
+- **Rekenen met het verwachte getij.** Nieuwe keuze naast het laagste getij. De route gebruikt het getij op het moment van
+  aankomst, en de boot wacht voor een drempel op hoger water. De pagina meldt tot hoe laat.
+- **Duidelijker als een waypoint niet bereikbaar is.** De pagina meldt hoe diep de ondiepste plek op de beste weg is, en
+  hoeveel water je tekortkomt.
+- **Dieptekaart van EMODnet.** De app bewaart de dieptes rond de boot, dus een nieuwe route vraagt minder op. Hij haalt ze nu
+  bij elke manier van varen op, niet alleen op weg naar een waypoint.
+- **Opgelost: dezelfde startpositie nog eens kiezen.** Daarna bleven weer, getij en diepte soms lang weg.
+
 ## 0.9.0 - 2027-01-01
 
 - **Om land en ondiep water heen.** Op weg naar een waypoint zoekt de boot de snelste veilige route op de dieptekaart van

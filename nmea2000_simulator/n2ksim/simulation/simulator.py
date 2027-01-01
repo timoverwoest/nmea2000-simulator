@@ -27,7 +27,7 @@ from .providers import AIS_PROVIDERS, OWN_SHIP_IDS
 from .received import Received
 from .sources import Sources
 from .synthesis import Mode
-from .world import SWITCH_COUNT, Scenario, Steering, Tacking, Target, World
+from .world import SWITCH_COUNT, Scenario, Steering, Tacking, Target, TideUse, World
 from .yacht import Yacht, YachtError
 
 _LOGGER = logging.getLogger(__name__)
@@ -376,6 +376,13 @@ class Simulator:
                         assign(key, Tacking(value))
                     except ValueError as err:
                         raise SettingsError(f"Unknown tacking: {value}") from err
+                case "tide_use":
+                    try:
+                        assign(key, TideUse(value))
+                    except ValueError as err:
+                        raise SettingsError(
+                            f"Unknown use of the tide: {value}"
+                        ) from err
                 case "tack_length":
                     assign(key, _number(value, key, 0.1, 20) * NAUTICAL_MILE)
                 case "keel_clearance":
@@ -503,6 +510,7 @@ class Simulator:
             "tacking": world.tacking.value,
             "tack_length": round(world.tack_length / NAUTICAL_MILE, 2),
             "keel_clearance": world.keel_clearance,
+            "tide_use": world.tide_use.value,
             "heading_variation": round(math.degrees(world.heading_variation), 1),
             "rudder_angle": round(math.degrees(world.rudder_angle), 1),
             "wind_speed": round(world.true_wind_speed / KNOT, 1),

@@ -316,16 +316,45 @@ const TEXTS = {
     miles: "{value} nautical miles",
     meters: "{value} m",
     route_live:
-      "Route around land and shallow water: {distance} nautical miles, without tacking",
+      "Route around land and shallow water: {distance} nautical miles, without tacking.",
     route_partly:
       "There is no safe way all the way to the waypoint. The boat sails to the nearest place it can reach. That is another {distance} nautical miles.",
-    route_waiting: "Planning the route…",
+    route_waiting_tide:
+      "Waiting for higher water takes about {hours} hours of that trip.",
+    barrier_dry:
+      "On the best way to the waypoint, the shallowest place falls dry at the lowest tide.",
+    barrier_time:
+      "High water makes the best way deep enough, but not when the boat can be there.",
+    barrier_expected:
+      "On the best way to the waypoint, the shallowest place has {depth} m at the highest water of the next two days: {missing} m too little.",
+    barrier_lowest:
+      "On the best way to the waypoint, the shallowest place has {depth} m at the lowest tide: {missing} m too little.",
+    barrier_tide: "With the expected tide, it can be deep enough.",
+    barrier_land:
+      "Every way to the waypoint crosses land, or ground which falls dry.",
+    route_straight:
+      "There is no route to this waypoint. The boat sails straight to it, and avoids shallow water where it can.",
+    chart_live: "The boat stops when the water ahead is too shallow.",
+    route_waiting: "Looking at the depths…",
     route_off:
       "The boat does not avoid land and shallow water: that needs sending and real surroundings.",
     route_nothing:
-      "No depths are known here, or the waypoint is too far. The boat does not avoid land.",
+      "There is no depth chart or route for here. The boat can run into land.",
     route_error:
-      "The depths can not be fetched now. The boat does not avoid land until that works.",
+      "The depths can not be fetched now. The boat can run into land until that works.",
+    shallow_water: "Shallow water",
+    lowest: "Lowest tide",
+    expected: "Expected tide",
+    tide_lowest_hint:
+      "The boat only sails where it is deep enough at the lowest tide. That is the safest.",
+    tide_expected_hint:
+      "The boat counts on the predicted tide at the time it arrives somewhere. Before a shallow place on the route, it waits for higher water.",
+    halt_shallow:
+      "Stopped: the water ahead is too shallow. Choose another course, and the boat sails on.",
+    halt_waypoint:
+      "Stopped: it is too shallow all around. The boat sails on as soon as it finds a way.",
+    halt_end: "Stopped: the boat can not get closer to the waypoint.",
+    halt_tide: "Waiting at anchor for higher water, until about {time}.",
     steer_wind_angle: "Angle to the true wind",
     waypoint_set: "Sail to here",
     waypoint_away: "{distance} nautical miles away, direction {direction}°",
@@ -807,16 +836,45 @@ const TEXTS = {
     miles: "{value} zeemijl",
     meters: "{value} m",
     route_live:
-      "Route om land en ondiep water heen: {distance} zeemijl, zonder de slagen",
+      "Route om land en ondiep water heen: {distance} zeemijl, zonder de slagen.",
     route_partly:
       "Er is geen veilige weg tot aan het waypoint. De boot vaart naar het dichtstbijzijnde bereikbare punt. Dat is nog {distance} zeemijl.",
-    route_waiting: "Route wordt berekend…",
+    route_waiting_tide:
+      "Daarbij wacht de boot ongeveer {hours} uur op hoger water.",
+    barrier_dry:
+      "Op de beste weg naar het waypoint valt de ondiepste plek bij het laagste getij droog.",
+    barrier_time:
+      "Bij hoogwater is de beste weg wel diep genoeg, maar niet op het moment dat de boot er kan zijn.",
+    barrier_expected:
+      "Op de beste weg naar het waypoint staat op de ondiepste plek {depth} m bij het hoogste water van de komende twee dagen: {missing} m te weinig.",
+    barrier_lowest:
+      "Op de beste weg naar het waypoint staat op de ondiepste plek {depth} m bij het laagste getij: {missing} m te weinig.",
+    barrier_tide: "Met het verwachte getij kan het diep genoeg zijn.",
+    barrier_land:
+      "Elke weg naar het waypoint loopt over land of over grond die droogvalt.",
+    route_straight:
+      "Er is geen route naar dit waypoint. De boot vaart er recht op af en wijkt waar mogelijk uit voor ondiep water.",
+    chart_live: "De boot stopt als het water vooruit te ondiep wordt.",
+    route_waiting: "De dieptes worden bekeken…",
     route_off:
       "De boot ontwijkt geen land en ondiep water: daarvoor moeten zenden en de echte omgeving aanstaan.",
     route_nothing:
-      "Hier zijn geen dieptes bekend, of het waypoint ligt te ver. De boot ontwijkt geen land.",
+      "Hier is geen dieptekaart of route. De boot kan op land varen.",
     route_error:
-      "De dieptes zijn nu niet op te halen. De boot ontwijkt geen land tot dat weer lukt.",
+      "De dieptes zijn nu niet op te halen. De boot kan op land varen tot dat weer lukt.",
+    shallow_water: "Ondiep water",
+    lowest: "Laagste getij",
+    expected: "Verwacht getij",
+    tide_lowest_hint:
+      "De boot vaart alleen waar het ook bij het laagste getij diep genoeg is. Dat is het veiligst.",
+    tide_expected_hint:
+      "De boot rekent met het voorspelde getij op het moment dat hij ergens aankomt. Voor een ondiepe plek op de route wacht hij op hoger water.",
+    halt_shallow:
+      "Gestopt: het water vooruit is te ondiep. Kies een andere koers, dan vaart de boot verder.",
+    halt_waypoint:
+      "Gestopt: het is rondom te ondiep. De boot vaart verder zodra hij een weg vindt.",
+    halt_end: "Gestopt: dichter bij het waypoint kan de boot niet komen.",
+    halt_tide: "Voor anker, wachtend op hoger water, tot ongeveer {time}.",
     steer_wind_angle: "Hoek met de ware wind",
     waypoint_set: "Vaar hierheen",
     waypoint_away: "Nog {distance} zeemijl, richting {direction}°",
@@ -1011,6 +1069,17 @@ export const t = (key, values = {}) =>
     (text, [name, value]) => text.replace(`{${name}}`, value),
     TEXTS[language][key] ?? key
   );
+
+// The time of day where the user is, from seconds since 1970. Another day gets its name.
+export const time = (seconds) => {
+  const moment = new Date(seconds * 1000);
+  const isToday = moment.toDateString() === new Date().toDateString();
+  return moment.toLocaleString(language, {
+    ...(isToday ? {} : { weekday: "long" }),
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+};
 
 export const number = (value, digits = 0) =>
   (value ?? null) === null

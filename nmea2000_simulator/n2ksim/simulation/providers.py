@@ -238,7 +238,7 @@ def _battery_details(world: World) -> list[Values]:
 
 
 def _charger(world: World) -> list[Values]:
-    shore = world.scenario is Scenario.MOORED
+    shore = world.activity is Scenario.MOORED
     state = (5 if world.battery_charge > 97 else 1) if shore else 0
     return [
         {
@@ -254,7 +254,7 @@ def _charger(world: World) -> list[Values]:
 
 
 def _ac_input(world: World) -> list[Values]:
-    shore = world.scenario is Scenario.MOORED
+    shore = world.activity is Scenario.MOORED
     current = 3.4 if shore else 0
     return [
         {

@@ -67,6 +67,12 @@ class Pilot:
         north, east = self._wind
         self._wind = north + (now[0] - north) * part, east + (now[1] - east) * part
 
+    def turn_to(self, heading: float) -> None:
+        """Take note of another tack, chosen to stay out of shallow water."""
+        side = 1 if angle_between(heading, self.wind_direction) > 0 else -1
+        if self.side == -side:
+            self.side, self.sailed, self.lasted = side, 0, 0
+
     def direct(
         self, track: float, speed: float, current: tuple[float, float], leeway: float
     ) -> float:

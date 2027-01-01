@@ -266,7 +266,7 @@ export const createPolarChart = () => {
     setText(reading, "\u00a0");
   });
 
-  const update = ({ boat: state, controls }) => {
+  const update = ({ boat: state, controls, halt }) => {
     if (!polar) return;
     const wind = state.wind_speed_true;
     now.setAttribute("d", curve(wind));
@@ -274,7 +274,7 @@ export const createPolarChart = () => {
     // At anchor or under engine, the speed has nothing to do with the diagram.
     boat.setAttribute(
       "visibility",
-      controls.scenario === "sailing" ? "visible" : "hidden"
+      controls.scenario === "sailing" && !halt ? "visible" : "hidden"
     );
     const [cx, cy] = place(
       state.wind_angle_true,
@@ -410,8 +410,9 @@ export const createUpwindChart = () => {
     cross.setAttribute("visibility", "hidden");
     setText(reading, "\u00a0");
   });
-  const update = ({ boat, controls }) => {
-    const isSailing = points.length > 0 && controls.scenario === "sailing";
+  const update = ({ boat, controls, halt }) => {
+    const isSailing =
+      points.length > 0 && controls.scenario === "sailing" && !halt;
     now.hidden = !isSailing;
     for (const { dot } of boats) {
       dot.setAttribute("visibility", isSailing ? "visible" : "hidden");

@@ -109,7 +109,7 @@ class AisReceiver:
     async def _follow(self, session: aiohttp.ClientSession) -> None:
         """Listen around this place, until the boat is somewhere else."""
         world = self._world
-        start, place = world.start, (world.latitude, world.longitude)
+        voyage, place = world.voyage, (world.latitude, world.longitude)
         stream = asyncio.create_task(self._listen(session, place))
         try:
             while not stream.done():
@@ -118,7 +118,7 @@ class AisReceiver:
                     world.traffic.expire(self._clock())
                 if not self._is_wanted():
                     return
-                if world.start != start:
+                if world.voyage != voyage:
                     world.traffic = None
                     return
                 if distance(*place, world.latitude, world.longitude) > _MARGIN:

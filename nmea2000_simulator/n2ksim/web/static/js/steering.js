@@ -3,7 +3,7 @@
 import { degrees, rudder } from "./boat.js";
 import { control, createChoice, createSlider } from "./controls.js";
 import { field, h, setText } from "./dom.js";
-import { number, t } from "./i18n.js";
+import { number, t, time } from "./i18n.js";
 
 const SLIDERS = [
   ["target_heading", 0, 359, 1, degrees],
@@ -16,37 +16,61 @@ const SLIDERS = [
     0.1,
     (value) => t("miles", { value: number(value, 1) }),
   ],
-  [
-    "keel_clearance",
-    0,
-    10,
-    0.5,
-    (value) => t("meters", { value: number(value, 1) }),
-  ],
   ["rudder_angle", -35, 35, 1, rudder],
 ];
 // What each way of steering uses.
 const USED = {
   keep_heading: ["target_heading", "heading_variation"],
   wind_angle: ["steer_wind_angle", "heading_variation"],
-  waypoint: ["heading_variation", "tack_length", "keel_clearance"],
+  waypoint: ["heading_variation", "tack_length"],
   zigzag: ["target_heading", "heading_variation", "rudder_angle"],
   fixed_rudder: ["rudder_angle"],
 };
 
-// Sliders which have a meaning for only one way of steering.
-const ONLY_WAYPOINT = ["tack_length", "keel_clearance"];
+const describeBarrier = (barrier, tideUse) => {
+  const { depth, needed, tide_helps: tideHelps } = barrier;
+  const tide = tideHelps ? ` ${t("barrier_tide")}` : "";
+  if (depth === null || (depth <= 0 && !tideHelps)) return t("barrier_land");
+  if (depth <= 0) return `${t("barrier_dry")}${tide}`;
+  if (depth >= needed) return t("barrier_time");
+  const values = {
+    depth: number(depth, 1),
+    missing: number(needed - depth, 1),
+  };
+  return `${t(`barrier_${tideUse}`, values)}${tide}`;
+};
 
-const describeRoute = ({ state, complete, places, distance }) => {
+const describeRoute = ({ route, controls }) => {
+  const { state, complete, distance, waiting, barrier } = route;
+  const isWaypoint = controls.steering === "waypoint";
+  if (["moored", "anchored"].includes(controls.scenario)) return "";
+  if (state === "nothing" && route.has_chart) return t("route_straight");
   if (state !== "live") return t(`route_${state}`);
-  const key = complete ? "route_live" : "route_partly";
-  return t(key, { distance: number(distance, 1), places: places.length });
+  if (!isWaypoint) return t("chart_live");
+  const texts = [
+    t(complete ? "route_live" : "route_partly", {
+      distance: number(distance, 1),
+    }),
+  ];
+  // Less than five minutes is not worth a word.
+  if (waiting > 0.08) {
+    texts.push(t("route_waiting_tide", { hours: number(waiting, 1) }));
+  }
+  if (barrier) texts.push(describeBarrier(barrier, controls.tide_use));
+  return texts.join(" ");
+};
+
+const describeHalt = ({ halt, controls }) => {
+  if (halt.reason === "tide") {
+    return t("halt_tide", { time: time(halt.until) });
+  }
+  if (halt.reason === "end") return t("halt_end");
+  return t(controls.steering === "waypoint" ? "halt_waypoint" : "halt_shallow");
 };
 
 const createWaypoint = (tackings) => {
   const tacking = createChoice("tacking", tackings);
   const hint = h("p", { className: "hint" });
-  const route = h("p", { role: "status" });
   const inputs = [
     ["latitude", 80],
     ["longitude", 180],
@@ -77,14 +101,13 @@ const createWaypoint = (tackings) => {
       h("button", { type: "submit", className: "button" }, t("waypoint_set"))
     ),
     away,
-    route,
     h("h3", {}, t("tacking")),
     tacking.element,
     hint
   );
   // The fields follow the settings, but never while the user is typing.
   let shown = "";
-  const update = ({ boat, controls, route: way }) => {
+  const update = ({ boat, controls }) => {
     element.hidden = controls.steering !== "waypoint";
     if (shown !== controls.waypoint.join()) {
       shown = controls.waypoint.join();
@@ -94,7 +117,6 @@ const createWaypoint = (tackings) => {
     }
     tacking.update(controls.tacking);
     setText(hint, t(`tacking_${controls.tacking}_hint`));
-    setText(route, describeRoute(way));
     setText(
       away,
       t("waypoint_away", {
@@ -110,23 +132,46 @@ export const createSteering = (info) => {
   const steering = createChoice("steering", info.steerings);
   const sliders = SLIDERS.map(createSlider);
   const waypoint = createWaypoint(info.tackings);
+  const tideUse = createChoice("tide_use", info.tide_uses);
+  const clearance = createSlider([
+    "keel_clearance",
+    0,
+    10,
+    0.5,
+    (value) => t("meters", { value: number(value, 1) }),
+  ]);
   const hint = h("p", { className: "hint" });
+  const tideHint = h("p", { className: "hint" });
+  const route = h("p", { role: "status" });
+  const halt = h("p", { className: "notice overloaded", hidden: true });
   const element = [
+    // The outer element stays on the page, so that a screen reader tells the change.
+    h("div", { role: "status" }, halt),
     h("h3", {}, t("way_of_steering")),
     steering.element,
     hint,
     waypoint.element,
     ...sliders.map((slider) => slider.element),
+    h("h3", {}, t("shallow_water")),
+    route,
+    tideUse.element,
+    tideHint,
+    clearance.element,
   ];
   const update = (status) => {
     const { controls } = status;
     steering.update(controls.steering);
     setText(hint, t(`${controls.steering}_hint`));
     waypoint.update(status);
-    const isWaypoint = controls.steering === "waypoint";
+    halt.hidden = !status.halt;
+    setText(halt, status.halt ? describeHalt(status) : "");
+    setText(route, describeRoute(status));
+    tideUse.update(controls.tide_use);
+    setText(tideHint, t(`tide_${controls.tide_use}_hint`));
+    clearance.update(controls.keel_clearance, false);
     for (const slider of sliders) {
-      if (ONLY_WAYPOINT.includes(slider.key)) {
-        slider.element.hidden = !isWaypoint;
+      if (slider.key === "tack_length") {
+        slider.element.hidden = controls.steering !== "waypoint";
       }
       slider.update(
         controls[slider.key],

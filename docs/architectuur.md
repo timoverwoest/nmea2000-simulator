@@ -81,7 +81,12 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   draait de boot daar achteraan.
 - **De route en de slagen zijn gescheiden.** `router.py` kiest waarlangs, met de snelheid die de boot in elke richting
   gemiddeld haalt, kruisen inbegrepen (de bolle omhulling van de polar plus de stroming). `pilot.py` kiest wanneer de
-  boot overstag gaat. `chart.py` weet waar het diep genoeg is.
+  boot overstag gaat. `chart.py` weet hoeveel getij er op elke plek
+  nodig is, in stappen van 10 cm. Zo past dezelfde kaart bij elk moment.
+- **De planner wacht, de uitkijk stopt.** De router zoekt met het getij van het moment van aankomst en bepaalt waar en tot
+  hoe laat de boot wacht. `lookout.py` voorspelt elke twee seconden de komende minuut. Hij wijkt uit op weg naar een
+  waypoint en stopt de boot bij de andere manieren van sturen.
+- **Stoppen verandert de keuze van de gebruiker niet.** `World.scenario` is de wens en `World.activity` wat de boot doet.
 - **Twee dieptekaarten.** `online/routes.py` plant eerst het hele traject op een grove kaart en daarna de eerste vijf
   mijl op de fijne. Zo blijft het rekenen klein. Het zoeken draait in een eigen thread en rust langer dan het werkt,
   anders grijpt de beveiliging tegen overbelasting in.

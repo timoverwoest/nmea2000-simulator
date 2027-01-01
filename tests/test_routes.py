@@ -3,6 +3,7 @@
 from array import array
 import asyncio
 import contextlib
+from dataclasses import replace
 from itertools import pairwise
 import math
 import re
@@ -16,10 +17,12 @@ import pytest
 from n2ksim.online.depths import MAX_CELLS, area_around, area_near, read_tiff
 from n2ksim.online.routes import RoutePlanner
 from n2ksim.online.source import Addresses
-from n2ksim.simulation.chart import EDGE, OPEN, SHALLOW, Area, Chart
+from n2ksim.simulation.chart import EDGE, NEVER, OPEN, SHALLOW, Area, Chart
 from n2ksim.simulation.geometry import KNOT, NAUTICAL_MILE, distance, move
-from n2ksim.simulation.router import Speeds, find_way
-from n2ksim.simulation.world import Steering, Tacking, World
+from n2ksim.simulation.lookout import Halt
+from n2ksim.simulation.router import Speeds, Tidetable, find_barrier, find_way
+from n2ksim.simulation.tides import Tides
+from n2ksim.simulation.world import Scenario, Steering, Tacking, TideUse, World
 
 START = (54.0, 8.0)
 
@@ -284,7 +287,10 @@ async def test_boat_stops_before_land_when_the_waypoint_is_there(depths):
     world = sailing((54.0, 8.06), 0)
     planner = plan(world, depths)
     places = await sail(world, planner, 3)
-    assert world.steering is Steering.KEEP_HEADING
+    # It stays there, and the page still tells why.
+    assert world.steering is Steering.WAYPOINT
+    assert world.lookout.halt is Halt.END
+    assert planner.summary()["barrier"] is not None
     assert max(longitude for _, longitude in places) < 8.05
 
 
@@ -312,9 +318,13 @@ async def test_summary_and_errors(depths):
         await planner.update(session)
         assert planner.summary()["places"] == [[54.0, 7.95]]
         world.steer(Steering.KEEP_HEADING)
+        before = depths.requests
         await planner.update(session)
-        assert planner.summary()["state"] == "off"
-        assert world.chart is None
+        assert planner.summary()["state"] == "live"
+        assert planner.summary()["places"] == []
+        # The chart is still useful: the boat must stop before the land.
+        assert world.chart is not None
+        assert depths.requests == before
         world.place(-30.0, 20.0)
         world.steer(Steering.WAYPOINT)
         await planner.update(session)
@@ -348,3 +358,419 @@ def test_boat_tacks_after_the_maximum_length():
     many = tacks(tacking=Tacking.FIXED, tack_length=NAUTICAL_MILE)
     assert few <= 4
     assert 7 <= many <= 14
+
+
+# -- The tide ------------------------------------------------------------------
+
+
+def tide_of(*levels, step=3600):
+    """Return tides from moment zero on, with the lowest tide at zero."""
+    return Tides(0, step, levels, [(0, 0)] * len(levels), (0, 4))
+
+
+def sill(depth=2, *, rows=30, columns=60):
+    """Return a sea with a shallow sill from north to south, across the whole chart."""
+    area = Area(54.0, 8.0, 54.05, 8.15, rows, columns)
+    middle = columns // 2
+    heights = array(
+        "f",
+        [
+            -depth if column in (middle, middle + 1) else -20
+            for _ in range(rows)
+            for column in range(columns)
+        ],
+    )
+    return Chart.draw(area, heights, 3.2)
+
+
+def on(chart, *, heading=90, **changes):
+    """Return a boat under engine on the chart, west of the middle."""
+    start = chart.area.place((15, 10))
+    options = {"scenario": Scenario.MOTORING, "heading_variation": 0} | changes
+    world = World(**options)
+    world.place(*start)
+    world.clock = lambda: world.time
+    world.heading = world.target_heading = math.radians(heading)
+    world.follow(chart, None)
+    return world
+
+
+def run(world, seconds):
+    for _ in range(round(seconds * 5)):
+        world.step(0.2)
+
+
+def test_chart_tells_how_much_tide_is_needed():
+    chart = sill(2)
+    assert chart.rise((15, 30)) == 12
+    assert [chart.mark((15, 30), level) for level in (0, 11)] == [SHALLOW, SHALLOW]
+    assert chart.mark((15, 30), 12) == OPEN
+    assert [chart.mark((15, 29), level) for level in (11, 12)] == [EDGE, OPEN]
+    assert draw(["#"]).rise((0, 0)) == 80
+    nothing = Chart.draw(Area(54, 8, 55, 9, 1, 1), array("f", [math.nan]), 3)
+    assert nothing.rise((0, 0)) == NEVER
+
+
+def test_plan_waits_for_the_water_and_not_longer():
+    chart = sill(2)
+    start, goal = chart.area.place((15, 10)), chart.area.place((15, 50))
+    speeds = Speeds(circle(3), (0, 0))
+    assert not find_way(chart, start, goal, speeds).complete
+    # Low for three hours, then high for three hours.
+    tides = Tidetable([0] * 18 + [20] * 18)
+    way = find_way(chart, start, goal, speeds, tides)
+    assert way.complete
+    assert len(way.places) == 2
+    assert way.pauses[0] == 0
+    assert way.pauses[1] == pytest.approx(20 * 600, abs=200)
+    there = distance(*start, *way.places[0]) / 3
+    assert there + way.waiting == pytest.approx(way.pauses[1], abs=60)
+    # The water rises slowly: the boat waits once, until it can cross at a stretch.
+    slowly = find_way(chart, start, goal, speeds, Tidetable(range(60)))
+    assert sum(pause > 0 for pause in slowly.pauses) == 1
+    # High now, but not for long enough to get there.
+    assert not find_way(chart, start, goal, speeds, Tidetable([20])).complete
+    assert find_way(chart, start, goal, speeds, Tidetable([20] * 30)).waiting == 0
+
+
+def test_tidetable_ends_with_the_lowest_tide():
+    tides = Tidetable([5, 9, 9, 9, 9, 9, 7])
+    assert tides.levels == [5, 5, 5, 9, 7, 7, 7, 0]
+    assert tides.level(1e9) == 0
+    assert tides.opening(0, 9) == 1800
+    assert tides.opening(1900, 9) == 1900
+    assert tides.opening(2400, 9) == math.inf
+
+
+def test_barrier_is_the_worst_place_of_the_best_way():
+    chart = sill(2)
+    start, goal = chart.area.place((15, 10)), chart.area.place((15, 50))
+    place, rise = find_barrier(chart, start, goal)
+    assert rise == 12
+    assert chart.area.cell(place)[1] in (30, 31)
+    assert find_barrier(chart, start, (50, 8)) is None
+
+
+def test_boat_waits_before_the_sill_and_sails_on():
+    chart = sill(2)
+    world = on(chart, steering=Steering.WAYPOINT, tide_use=TideUse.EXPECTED)
+    world.tides = tide_of(0, 0, 2, 4, 4, 4)
+    goal = chart.area.place((15, 50))
+    world.head_for(*goal)
+    start = world.latitude, world.longitude
+    speeds = Speeds(circle(3), (0, 0))
+    world.follow(chart, find_way(chart, start, goal, speeds, world.tidetable()))
+    run(world, 3000)
+    assert world.lookout.halt is Halt.TIDE
+    # It needs 1.2 meters, with twenty minutes as margin.
+    assert world.lookout.until == pytest.approx(3600 + 2160 + 1200, abs=601)
+    assert world.activity is Scenario.ANCHORED
+    assert world.scenario is Scenario.MOTORING
+    assert world.speed_ground == 0
+    sill_west = 8.0 + 30 / 60 * 0.15
+    assert world.longitude < sill_west
+    until = world.lookout.until
+    run(world, until + 600 - world.time)
+    assert world.lookout.halt is None
+    assert world.longitude > sill_west
+
+
+def test_boat_does_not_wait_when_it_counts_on_the_lowest_tide():
+    chart = sill(2)
+    world = on(chart, steering=Steering.WAYPOINT)
+    world.tides = tide_of(4, 4, 4, 4)
+    start, goal = (world.latitude, world.longitude), chart.area.place((15, 50))
+    world.head_for(*goal)
+    speeds = Speeds(circle(3), (0, 0))
+    world.follow(chart, find_way(chart, start, goal, speeds, world.tidetable()))
+    assert not world.way.complete
+    run(world, 1800)
+    assert world.lookout.halt is Halt.END
+    assert world.longitude < 8.075
+
+
+# -- Shallow water without a route ---------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "steering",
+    [Steering.KEEP_HEADING, Steering.WIND_ANGLE, Steering.ZIGZAG],
+)
+@pytest.mark.parametrize("scenario", [Scenario.SAILING, Scenario.MOTORING])
+def test_boat_stops_before_shallow_water(steering, scenario):
+    chart = sill(2)
+    world = on(
+        chart,
+        scenario=scenario,
+        steering=steering,
+        heading_variation=math.radians(5),
+        true_wind_direction=math.radians(0),
+        wind_direction=math.radians(0),
+        steer_wind_angle=math.radians(-90),
+    )
+    run(world, 3600)
+    assert world.lookout.halt is Halt.SHALLOW
+    assert world.speed_ground == 0
+    assert chart.mark(chart.area.cell((world.latitude, world.longitude))) != SHALLOW
+    place = world.longitude
+    run(world, 600)
+    assert world.longitude == place
+    # Another course into the shallow water changes nothing, and one away does.
+    world.target_heading = math.radians(80)
+    world.steer_wind_angle = math.radians(-80)
+    run(world, 30)
+    assert world.lookout.halt is Halt.SHALLOW
+    world.target_heading = math.radians(270)
+    world.steer_wind_angle = math.radians(90)
+    run(world, 300)
+    assert world.lookout.halt is None
+    assert world.longitude < place
+
+
+def test_circles_near_the_shore_are_fine_until_the_current_brings_the_boat_there():
+    chart = sill(2)
+    world = on(chart, steering=Steering.FIXED_RUDDER)
+    run(world, 900)
+    assert world.lookout.halt is None
+    # A current of a knot to the east.
+    world.tides = Tides(0, 1e6, (0, 0), [(0, 0.5)] * 2, (0, 4))
+    run(world, 3 * 3600)
+    assert world.lookout.halt is Halt.SHALLOW
+    assert chart.mark(chart.area.cell((world.latitude, world.longitude))) != SHALLOW
+
+
+def test_tide_opens_the_sill_for_a_fixed_heading():
+    world = on(sill(2), tide_use=TideUse.EXPECTED)
+    world.tides = tide_of(4, 4, 4, 4)
+    run(world, 2400)
+    assert world.lookout.halt is None
+    assert world.longitude > 8.085
+
+
+def test_boat_may_leave_a_place_which_the_chart_does_not_know():
+    area = Area(54.0, 8.0, 54.05, 8.15, 30, 60)
+    chart = Chart.draw(area, array("f", [math.nan] * 1800), 3)
+    world = on(chart)
+    run(world, 300)
+    assert world.lookout.halt is None
+    assert world.speed_ground > 1
+
+
+def test_boat_at_anchor_is_not_watched():
+    world = on(sill(2))
+    run(world, 3600)
+    assert world.lookout.halt is Halt.SHALLOW
+    world.scenario = Scenario.MOORED
+    run(world, 1)
+    assert world.lookout.halt is None
+    assert world.activity is Scenario.MOORED
+
+
+def test_boat_evades_on_its_way_without_a_route():
+    # A small island right before the waypoint, and no plan which avoids it.
+    rows = ["." * 60] * 12 + ["." * 30 + "##" + "." * 28] * 6 + ["." * 60] * 12
+    area = Area(54.0, 8.0, 54.05, 8.15, 30, 60)
+    heights = array("f", [5 if cell == "#" else -20 for row in rows for cell in row])
+    chart = Chart.draw(area, heights, 3)
+    world = on(chart, steering=Steering.WAYPOINT)
+    world.head_for(*area.place((15, 50)))
+    for _ in range(3600):
+        run(world, 1)
+        here = chart.area.cell((world.latitude, world.longitude))
+        assert chart.mark(here) != SHALLOW
+        if world.longitude > 8.09:
+            break
+    assert world.longitude > 8.09
+
+
+async def test_page_tells_what_the_boat_lacks(depths):
+    # Only a sill leads to the waypoint behind the island.
+    world = sailing((54.0, 8.075), 0)
+    planner = plan(world, depths)
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+    barrier = planner.summary()["barrier"]
+    assert barrier["depth"] == pytest.approx(-5, abs=0.1)
+    assert barrier["needed"] == world.needed_depth
+    assert barrier["tide_helps"] is False
+
+
+@pytest.mark.parametrize("after", [0, 3, 6, 9, 11])
+def test_boat_never_waits_where_it_falls_dry(after):
+    # A plateau which needs one meter of tide, and behind it a ridge which needs two.
+    area = Area(54.0, 8.0, 54.05, 8.15, 30, 60)
+    depths = [20] * 20 + [2.2] * 20 + [1.2] * 2 + [20] * 18
+    chart = Chart.draw(area, array("f", [-depth for depth in depths] * 30), 3.2)
+    levels = [
+        round(15 - 14 * math.cos(2 * math.pi * (index / 75 + 0.5 - after / 12.5)))
+        for index in range(200)
+    ]
+    tides = Tidetable(levels)
+    start, goal = area.place((15, 10)), area.place((15, 50))
+    way = find_way(chart, start, goal, Speeds(circle(3), (0, 0)), tides)
+    assert way.complete
+    moment, place = 0.0, start
+    for following, pause in zip(way.places, way.pauses, strict=True):
+        if pause:
+            assert chart.rise(area.cell(place)) <= tides.lowest(moment, pause)
+        moment = max(moment, pause) + distance(*place, *following) / 3
+        place = following
+
+
+@pytest.mark.parametrize("scenario", [Scenario.SAILING, Scenario.MOTORING])
+@pytest.mark.parametrize("wind", [0, 90])
+def test_boat_gets_through_a_narrow_channel(scenario, wind):
+    rows = ["." * 60] * 30
+    for row in range(30):
+        if row != 15:
+            rows[row] = "." * 25 + "#" * 10 + "." * 25
+    area = Area(54.0, 8.0, 54.05, 8.15, 30, 60)
+    heights = array("f", [5 if cell == "#" else -20 for row in rows for cell in row])
+    chart = Chart.draw(area, heights, 3)
+    world = on(
+        chart,
+        scenario=scenario,
+        steering=Steering.WAYPOINT,
+        true_wind_direction=math.radians(wind),
+        wind_direction=math.radians(wind),
+    )
+    start, goal = area.place((10, 10)), area.place((15, 50))
+    world.latitude, world.longitude = start
+    world.head_for(*goal)
+    world.follow(chart, find_way(chart, start, goal, Speeds(circle(3), (0, 0))))
+    run(world, 2 * 3600)
+    assert world.steering is Steering.KEEP_HEADING
+
+
+def test_less_water_below_the_keel_frees_the_boat():
+    world = on(sill(2))
+    run(world, 3600)
+    assert world.lookout.halt is Halt.SHALLOW
+    world.keel_clearance = 0
+    # The lookout sees the order before the new chart is there.
+    run(world, 10)
+    assert world.lookout.halt is Halt.SHALLOW
+    world.follow(sill(20), None)
+    run(world, 60)
+    assert world.lookout.halt is None
+
+
+def test_first_prediction_of_the_tide_frees_the_boat():
+    world = on(sill(2), tide_use=TideUse.EXPECTED)
+    run(world, 3600)
+    assert world.lookout.halt is Halt.SHALLOW
+    world.tides = tide_of(*[4] * 9)
+    run(world, 60)
+    assert world.lookout.halt is None
+
+
+async def test_late_tide_and_a_stop_lead_to_another_plan(depths):
+    world = sailing((54.0, 8.17), 0, tide_use=TideUse.EXPECTED)
+    world.clock = lambda: world.time
+    planner = plan(world, depths)
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        first, before = world.way, depths.requests
+        world.tides = tide_of(*[1] * 9)
+        await planner.update(session)
+        assert world.way is not first
+        assert all(pause == 0 for pause in world.way.pauses)
+        second = world.way
+        world.lookout.halt = Halt.SHALLOW
+        world.time += 50
+        await planner.update(session)
+        assert world.way is second
+        world.time += 50
+        await planner.update(session)
+        assert world.way is not second
+        # The boat is still on the same charts.
+        assert depths.requests <= before + 1
+
+
+async def test_boat_at_rest_needs_no_chart(depths):
+    world = sailing((54.0, 8.17), 0)
+    world.scenario = Scenario.MOORED
+    async with aiohttp.ClientSession() as session:
+        await plan(world, depths).update(session)
+    assert depths.requests == 0
+
+
+@pytest.mark.parametrize(("wind", "current"), [(80, -0.3), (100, 0.3)])
+def test_boat_which_tacks_in_a_channel_stays_off_the_land(wind, current):
+    rows = ["." * 20 + "#" * 45 + "." * 25] * 48
+    rows[20] = "." * 90
+    area = Area(54.0, 8.0, 54.05, 8.15, 48, 90)
+    heights = array("f", [5 if cell == "#" else -20 for row in rows for cell in row])
+    chart = Chart.draw(area, heights, 3)
+    world = on(
+        chart,
+        steering=Steering.WAYPOINT,
+        true_wind_direction=math.radians(wind),
+        wind_direction=math.radians(wind),
+        heading_variation=math.radians(3),
+    )
+    world.tides = Tides(0, 1e6, [0, 0], [(current, 0)] * 2, (0, 3))
+    start, goal = area.place((20, 8)), area.place((20, 80))
+    world.latitude, world.longitude = start
+    world.head_for(*goal)
+    world.follow(chart, find_way(chart, start, goal, Speeds(circle(3), (0, 0))))
+    middle = start[0]
+    for _ in range(3600):
+        run(world, 4)
+        if world.steering is not Steering.WAYPOINT:
+            break
+        # Half a cell, and the accuracy of a wheel in a narrow channel.
+        if 8.034 < world.longitude < 8.108:
+            aside = distance(world.latitude, world.longitude, middle, world.longitude)
+            assert aside < area.cell_height / 2 + 30
+    assert world.steering is Steering.KEEP_HEADING
+
+
+def test_first_tide_changes_nothing_when_the_boat_does_not_count_on_it():
+    world = on(sill(2))
+    run(world, 3600)
+    assert world.lookout.halt is Halt.SHALLOW
+    place = world.latitude, world.longitude
+    # The current sets away from the sill.
+    world.tides = Tides(0, 1e6, [4, 4], [(0, -0.8)] * 2, (0, 4))
+    run(world, 300)
+    assert world.lookout.halt is Halt.SHALLOW
+    assert distance(*place, world.latitude, world.longitude) < 1
+
+
+def test_first_leg_over_a_corner_does_not_lead_the_way_over_land():
+    # From the edge of its cell, the boat can not go straight to the next one.
+    rows = ["." * 60] * 30
+    for row in range(5, 30):
+        rows[row] = "." * 20 + "#" * 20 + "." * 20
+    area = Area(54.0, 8.0, 54.05, 8.15, 30, 60)
+    heights = array("f", [5 if cell == "#" else -20 for row in rows for cell in row])
+    chart = Chart.draw(area, heights, 3)
+    south, west = area.place((5, 19))
+    start = south - 0.4 * 0.05 / 30, west + 0.45 * 0.15 / 60
+    way = find_way(chart, start, area.place((15, 50)), Speeds(circle(3), (0, 0)))
+    assert way.complete
+    for one, other in pairwise([start, *way.places]):
+        assert chart.safety(one, other) != SHALLOW
+
+
+def test_boat_beside_its_line_goes_back_to_it():
+    rows = ["." * 60] * 30
+    for row in range(30):
+        if row != 15:
+            rows[row] = "." * 15 + "#" * 30 + "." * 15
+    area = Area(54.0, 8.0, 54.05, 8.15, 30, 60)
+    heights = array("f", [5 if cell == "#" else -20 for row in rows for cell in row])
+    chart = Chart.draw(area, heights, 3)
+    world = on(chart, scenario=Scenario.MOTORING, steering=Steering.WAYPOINT)
+    start, goal = area.place((15, 12)), area.place((15, 50))
+    world.latitude, world.longitude = start
+    world.head_for(*goal)
+    world.follow(chart, find_way(chart, start, goal, Speeds(circle(3), (0, 0))))
+    # A gust or the current moved the boat to the edge of the channel, far from the end.
+    world.latitude += 0.4 * 0.05 / 30
+    world.longitude += 0.01
+    world.way = replace(world.way, places=(area.place((14, 50)),), pauses=(0,))
+    run(world, 3)
+    assert not world.is_lost
+    assert world.next_distance < 300

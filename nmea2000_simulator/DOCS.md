@@ -207,7 +207,7 @@ positie in. De kaart toont het punt met een vlag en een stippellijn vanaf de boo
 - **Verlijering en stroming** worden gecorrigeerd, zodat de boot recht over de grond naar het punt vaart.
 - **Ligt het punt te hoog aan de wind,** dan kruist de boot onder zeil op de beste hoek uit de polar. Recht voor de
   wind gijpt hij op dezelfde manier. Op de motor vaart hij altijd recht.
-- **Aankomst:** binnen 100 meter gaat de boot over op **Koers houden** en vaart hij door.
+- **Aankomst:** binnen 100 meter gaat de boot over op **Koers houden** en vaart hij door, tot het te ondiep wordt.
 - **Op het netwerk** staat het waypoint in PGN 129283, 129284 en 129285, als de uitrusting die zendt.
 - **Een nieuwe positie** bij **Vaar vanaf hier** wist het waypoint. Zonder keuze ligt er een punt vijf mijl van het begin.
 
@@ -220,24 +220,51 @@ positie in. De kaart toont het punt met een vlag en een stippellijn vanaf de boo
 
 Voor ondiep water gaat hij in beide gevallen eerder overstag.
 
-#### Land en ondiep water
+#### De route om land en ondiep water
 
 De app zoekt de snelste veilige route op de dieptekaart van EMODnet, met jouw polar, de wind en de stroming van nu. Hij
 telt daarbij ook de tijd van het kruisen mee. De stippellijn op de kaart toont de route, zonder de slagen.
 
-- **Diep genoeg** is de diepgang bij **Jacht** plus het **water onder de kiel** dat je instelt, bij het laagste getij.
-  De app rekent dus niet op hoogwater.
 - **Nieuwe route:** na elke 2 zeemijl, en als de wind meer dan 25° draait. De app gebruikt de wind van nu en geen
   weersverwachting.
-- **Niet bereikbaar:** ligt het waypoint op land of in te ondiep water, dan vaart de boot naar het dichtstbijzijnde punt
-  dat hij wel kan bereiken. De pagina meldt dat.
+- **Niet bereikbaar:** dan vaart de boot naar het dichtstbijzijnde punt dat hij wel kan bereiken. De pagina meldt hoe
+  diep de ondiepste plek op de beste weg is, en hoeveel water je tekortkomt.
 - **Nauwkeurigheid:** de kaart heeft cellen van ongeveer 115 meter, en verder dan 5 zeemijl grotere. Smalle geulen,
   bruggen, sluizen en havens kunnen ontbreken. Van dichtbij rekent de app opnieuw met de fijne kaart.
-- **Wanneer niet:** zonder **Echt weer, zee, getij en diepte**, buiten het gebied van EMODnet (Europa en omgeving), en bij
-  een waypoint verder dan 500 zeemijl. De boot vaart dan recht op het waypoint af.
+- **Verder dan 500 zeemijl** zoekt de app geen route. De boot vaart dan recht op het waypoint af en wijkt uit waar dat
+  kan.
 
-De boot ontwijkt geen schepen, windparken, boeien of verkeersbanen, en na aankomst ook geen land meer. Gebruik de
-route dus nooit om echt te varen.
+### Ondiep water
+
+De boot kijkt steeds een minuut vooruit, met zijn draai, verlijering en de stroming. Wat hij bij ondiep water doet, hangt
+af van de manier van sturen:
+
+| Manier | Bij ondiep water |
+| --- | --- |
+| Koers houden, op de wind, slingeren, vast roer | De boot stopt en gaat voor anker. Hij vaart pas verder als je iets aan de besturing verandert en de nieuwe koers veilig is. |
+| Naar een waypoint | De boot gaat overstag of wijkt uit, en zoekt zo nodig een nieuwe route. Hij stopt als hij niet dichter bij het waypoint kan komen, en zolang het rondom te ondiep is. |
+
+Ook na aankomst bij een waypoint stopt de boot dus voor ondiep water. De pagina meldt waarom hij stilligt. Op het
+netwerk is hij dan voor anker, ook in de AIS-status; je keuze voor zeilen of motoren blijft staan.
+
+**Diep genoeg** is de diepgang bij **Jacht** plus het **water onder de kiel** dat je instelt. Je kiest met welk getij de
+boot rekent:
+
+| Keuze | Wat de boot doet |
+| --- | --- |
+| Laagste getij | Hij vaart alleen waar het ook bij het laagste getij diep genoeg is. Ondiepe zeegaten blijven dus altijd dicht. |
+| Verwacht getij | Hij rekent met het voorspelde getij op het moment dat hij ergens aankomt. De route heeft daarbij twintig minuten speling. Voor een drempel op de route wacht hij voor anker op hoger water. De pagina meldt tot hoe laat. |
+
+- **Het getij** is dat van de plek van de boot, ook voor de rest van de route. Onderweg rekent de app opnieuw.
+- **Zonder voorspelling,** of meer dan twee dagen vooruit, rekent hij met het laagste getij. Dat doet hij ook als het
+  water door het weer nog lager staat.
+- **Begint de boot op een plek die volgens de kaart te ondiep is,** zoals in een haven, dan mag hij wegvaren zolang het
+  niet ondieper wordt.
+- **Wanneer niet:** zonder **Echt weer, zee, getij en diepte**, en buiten het gebied van EMODnet (Europa en omgeving).
+
+De boot ontwijkt geen schepen, windparken, boeien of verkeersbanen. Gebruik dit dus nooit om echt te varen.
+
+### Roer en draaien
 
 De roerhoek bepaalt hoe snel de boot draait: twee keer zoveel roer of snelheid is twee keer zo snel. Koers,
 draaisnelheid, roerstand, wind en positie veranderen samen mee. Bij slingeren schiet de koers iets door
@@ -434,7 +461,7 @@ echte omstandigheden op die plek op:
 | Golven en watertemperatuur | Open-Meteo Marine | elk kwartier, of na 5 zeemijl |
 | Getij en stroming, voor twee dagen vooruit | Open-Meteo Marine | elke 6 uur, of na 5 zeemijl |
 | Diepte | EMODnet Bathymetry, alleen rond Europa | elke 250 meter |
-| Dieptekaart voor de route | EMODnet Bathymetry | elke 2 zeemijl, alleen op weg naar een waypoint |
+| Dieptekaart rond de boot en voor de route | EMODnet Bathymetry | elke 2 zeemijl |
 | Schepen binnen 50 zeemijl | Open Waters AIS | doorlopend |
 
 - **De golven** laten de boot rollen, stampen en rijzen, afhankelijk van hun hoogte, periode en richting.

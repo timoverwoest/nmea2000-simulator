@@ -88,7 +88,7 @@ class Surroundings:
         self._is_wanted = is_wanted
         self._addresses = addresses
         self._clock = clock
-        self._start: tuple[float, float] | None = None
+        self._voyage: int | None = None
         self.weather = _Task(Status(clock), 60, _REFRESH_METERS, _REFRESH_SECONDS)
         self.sea = _Task(Status(clock), 60, _REFRESH_METERS, _REFRESH_SECONDS)
         self.tide = _Task(Status(clock), 60, _REFRESH_METERS, _TIDE_REFRESH_SECONDS)
@@ -104,14 +104,14 @@ class Surroundings:
         """Ask every source which is due."""
         tasks = (self.weather, self.sea, self.tide, self.depth)
         if not self._is_wanted():
-            if self._start is not None:
-                self._start = None
+            if self._voyage is not None:
+                self._voyage = None
                 self._world.forget_surroundings()
                 for task in tasks:
                     task.reset(State.OFF)
             return
-        if self._start != self._world.start:
-            self._start = self._world.start
+        if self._voyage != self._world.voyage:
+            self._voyage = self._world.voyage
             for task in tasks:
                 task.reset(State.WAITING)
         await asyncio.gather(
@@ -140,7 +140,7 @@ class Surroundings:
         world, now = self._world, self._clock()
         if not task.is_due(world, now):
             return
-        start, place = world.start, (world.latitude, world.longitude)
+        voyage, place = world.voyage, (world.latitude, world.longitude)
         latitude, longitude = (f"{value:.4f}" for value in place)
         if parameters is None:
             query = {"geom": f"POINT({longitude} {latitude})"}
@@ -152,7 +152,7 @@ class Surroundings:
             ) as answer:
                 answer.raise_for_status()
                 data = None if answer.status == 204 else await _read(answer)
-            if world.start != start or not self._is_wanted():
+            if world.voyage != voyage or not self._is_wanted():
                 return
             found = use(data)
         except SOURCE_ERRORS as err:

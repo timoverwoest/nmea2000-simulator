@@ -66,10 +66,10 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 
 ## Stand van zaken
 
-| Onderdeel | Stand op 2026-12-31 |
+| Onderdeel | Stand op 2027-01-01 |
 | --- | --- |
-| Versie | 0.9.0 |
-| Tests | 509 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
+| Versie | 0.10.0 |
+| Tests | 626 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |
 | Bouwen als app | de CI bouwt de image voor amd64, start hem en controleert elke poort; versie 0.2.0 draait op een Intel NUC met Home Assistant; **nog niet getest** op aarch64 |
