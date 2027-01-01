@@ -304,6 +304,28 @@ const TEXTS = {
       "The boat keeps its angle to the true wind, and turns along when the wind shifts. Too close to the wind it loses its speed.",
     waypoint_hint:
       "The boat makes up for leeway and current. Under sail it tacks or gybes when the waypoint is straight to windward or to leeward. After arrival it keeps its heading.",
+    tacking: "Tacking and gybing",
+    fastest: "As little as possible",
+    fixed: "Fixed maximum length",
+    tacking_fastest_hint:
+      "The boat tacks when the other tack leads to the waypoint, or earlier before shallow water. That costs the least time in a steady wind.",
+    tacking_fixed_hint:
+      "The boat also tacks after the maximum length, when there is enough deep water on the other side.",
+    tack_length: "Maximum length of a tack",
+    keel_clearance: "Water below the keel",
+    miles: "{value} nautical miles",
+    meters: "{value} m",
+    route_live:
+      "Route around land and shallow water: {distance} nautical miles, without tacking",
+    route_partly:
+      "There is no safe way all the way to the waypoint. The boat sails to the nearest place it can reach. That is another {distance} nautical miles.",
+    route_waiting: "Planning the route…",
+    route_off:
+      "The boat does not avoid land and shallow water: that needs sending and real surroundings.",
+    route_nothing:
+      "No depths are known here, or the waypoint is too far. The boat does not avoid land.",
+    route_error:
+      "The depths can not be fetched now. The boat does not avoid land until that works.",
     steer_wind_angle: "Angle to the true wind",
     waypoint_set: "Sail to here",
     waypoint_away: "{distance} nautical miles away, direction {direction}°",
@@ -773,6 +795,28 @@ const TEXTS = {
       "De boot houdt zijn hoek met de ware wind en draait mee als de wind draait. Te hoog aan de wind verliest hij zijn snelheid.",
     waypoint_hint:
       "De boot corrigeert voor verlijering en stroming. Onder zeil gaat hij overstag of gijpt hij als het waypoint recht in of recht voor de wind ligt. Na aankomst houdt hij zijn koers.",
+    tacking: "Overstag gaan en gijpen",
+    fastest: "Zo min mogelijk",
+    fixed: "Vaste maximale lengte",
+    tacking_fastest_hint:
+      "De boot gaat overstag zodra hij het waypoint over de andere boeg haalt, of eerder voor ondiep water. Dat kost bij gelijke wind de minste tijd.",
+    tacking_fixed_hint:
+      "De boot gaat ook overstag na de maximale slaglengte, als er aan de andere kant genoeg diep water is.",
+    tack_length: "Maximale slaglengte",
+    keel_clearance: "Water onder de kiel",
+    miles: "{value} zeemijl",
+    meters: "{value} m",
+    route_live:
+      "Route om land en ondiep water heen: {distance} zeemijl, zonder de slagen",
+    route_partly:
+      "Er is geen veilige weg tot aan het waypoint. De boot vaart naar het dichtstbijzijnde bereikbare punt. Dat is nog {distance} zeemijl.",
+    route_waiting: "Route wordt berekend…",
+    route_off:
+      "De boot ontwijkt geen land en ondiep water: daarvoor moeten zenden en de echte omgeving aanstaan.",
+    route_nothing:
+      "Hier zijn geen dieptes bekend, of het waypoint ligt te ver. De boot ontwijkt geen land.",
+    route_error:
+      "De dieptes zijn nu niet op te halen. De boot ontwijkt geen land tot dat weer lukt.",
     steer_wind_angle: "Hoek met de ware wind",
     waypoint_set: "Vaar hierheen",
     waypoint_away: "Nog {distance} zeemijl, richting {direction}°",

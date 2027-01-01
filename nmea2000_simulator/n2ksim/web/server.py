@@ -36,7 +36,7 @@ from ..simulation.performance import polar_table, upwind
 from ..simulation.polar import Polar
 from ..simulation.profiles import PROFILE_KEYS
 from ..simulation.simulator import Simulator
-from ..simulation.world import ZERO_CELSIUS, Scenario, Steering
+from ..simulation.world import ZERO_CELSIUS, Scenario, Steering, Tacking
 from ..simulation.yacht import Yacht, limits
 from ..store import Store
 from ..watchdog import MAX_CPU_PERCENT, Watchdog
@@ -209,6 +209,7 @@ class WebServer:
                 "profiles": list(PROFILE_KEYS),
                 "scenarios": [item.value for item in Scenario],
                 "steerings": [item.value for item in Steering],
+                "tackings": [item.value for item in Tacking],
                 "max_cpu": MAX_CPU_PERCENT,
             }
         )
@@ -294,6 +295,7 @@ class WebServer:
                 "fastest": polar.fastest,
             },
             "online": self._online.summary(),
+            "route": self._online.routes.summary(),
             "live": {
                 "wind": real.wind_speed is not None,
                 "depth": world.real_depth is not None,

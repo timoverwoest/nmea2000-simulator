@@ -29,7 +29,7 @@ Gelezen op 2026-12-30.
 | Weer, golven, getij en stroming | [Open-Meteo](https://open-meteo.com/en/terms), CC BY 4.0, gratis voor niet-commercieel gebruik |
 | Waterstand: met getij, ten opzichte van gemiddeld zeeniveau en niet LAT; stroming: met getij, richting waarheen | [Open-Meteo Marine API](https://open-meteo.com/en/docs/marine-weather-api) (model SMOC van MeteoFrance, 0,08 graad) |
 | Diepte ten opzichte van LAT | [productbeschrijving van EMODnet](https://emodnet.ec.europa.eu/geonetwork/srv/api/records/cf51df64-56f9-4a99-b1aa-36b8d7b743a1) |
-| Diepte | [EMODnet Bathymetry](https://emodnet.ec.europa.eu/en/bathymetry), REST-dienst `depth_sample`; de licentie is niet nagelezen |
+| Diepte | [EMODnet Bathymetry](https://emodnet.ec.europa.eu/en/bathymetry), REST-dienst `depth_sample` en WCS-dienst (`emodnet__mean`, TIFF); de licentie is niet nagelezen |
 | AIS-stream: formaat, limieten en User-Agent | [Open Waters AIS API](https://openwaters.io/api/ais/) en [User-Agent](https://openwaters.io/terms/user-agent/) |
 | Licentie per AIS-bron | [Open Waters, licenses and attribution](https://openwaters.io/ais/faq/license/) |
 | Betekenis van de AIS-velden | [modellen van aisstream](https://github.com/aisstream/ais-message-models) en ITU-R M.1371 |

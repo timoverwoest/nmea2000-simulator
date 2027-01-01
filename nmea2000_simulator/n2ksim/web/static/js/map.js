@@ -280,7 +280,7 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
   const render = () => {
     const [width, height] = [chart.clientWidth, chart.clientHeight];
     if (!status || !width) return;
-    const { boat, controls } = status;
+    const { boat, controls, route } = status;
     const here = project(boat.latitude, boat.longitude, zoom);
     corner = [here[0] + shift[0] - width / 2, here[1] + shift[1] - height / 2];
     const place = (latitude, longitude) => {
@@ -307,7 +307,10 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
     if (toWaypoint) {
       const goal = place(...controls.waypoint);
       flag.setAttribute("transform", `translate(${goal})`);
-      leg.setAttribute("d", `M${center}L${goal}`);
+      // The safe way around the land, when it is known.
+      const places = route.places.map((point) => place(...point));
+      if (!places.length) places.push(goal);
+      leg.setAttribute("d", `M${center}L${places.join("L")}`);
     }
     const paths = vectors(boat, center);
     for (const { name, paths: elements } of lines) {

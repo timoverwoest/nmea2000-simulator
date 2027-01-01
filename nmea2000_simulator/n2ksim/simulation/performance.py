@@ -7,11 +7,15 @@ from typing import Any
 
 from .geometry import KNOT
 from .polar import Polar
-from .world import World, best_angles, promised_speed
+from .world import Scenario, World, best_angles, promised_speed
 
 # Without a polar diagram, the page shows these winds and angles.
 _WINDS = (6, 8, 10, 12, 14, 16, 20, 25)
 _ANGLES = (0, *range(30, 181, 10))
+# For the router: a velocity for every five degrees.
+_STEP = 5
+_MIN_SPEED = 0.2 * KNOT
+_MAX_CURRENT = 0.8
 _UPWIND_WINDS = range(4, 31, 2)
 
 
@@ -33,6 +37,30 @@ def polar_table(world: World) -> dict[str, Any]:
         "speeds": speeds,
         "targets": [best_angles(polar, hull_speed, wind) for wind in winds],
     }
+
+
+def velocities(world: World) -> tuple[list[tuple[float, float]], tuple[float, float]]:
+    """Return how the yacht can move through the water, and the current.
+
+    All are in meters per second to the north and to the east.
+    """
+    hull_speed = world.yacht.design.hull_speed
+    wind, direction = world.pilot.wind_speed, world.pilot.wind_direction
+    result = []
+    for degrees in range(0, 360, _STEP):
+        angle = math.radians(degrees)
+        speed = world.cruising_speed
+        if world.scenario is Scenario.SAILING:
+            speed = world.performance * promised_speed(
+                world.polar, hull_speed, wind, angle - direction
+            )
+        speed = max(speed, _MIN_SPEED)
+        result.append((speed * math.cos(angle), speed * math.sin(angle)))
+    fastest = max(math.hypot(*item) for item in result)
+    north, east = world.current
+    # A stronger current turns sooner or later; the boat must not give up.
+    part = min(1.0, _MAX_CURRENT * fastest / max(world.current_drift, 1e-6))
+    return result, (north * part, east * part)
 
 
 def upwind(world: World) -> list[dict[str, float]]:

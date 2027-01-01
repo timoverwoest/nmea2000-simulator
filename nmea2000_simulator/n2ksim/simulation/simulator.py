@@ -20,14 +20,14 @@ from .boat import Boat, BoatError
 from .builder import MessageBuilder
 from .catalog import MAX_INTERVAL_MS, MIN_INTERVAL_MS, Catalog, Entry
 from .devices import HEARTBEAT_SECONDS, PGN_ISO_REQUEST, DeviceRegistry, NetworkManager
-from .geometry import KNOT, clamp
+from .geometry import KNOT, NAUTICAL_MILE, clamp
 from .polar import Polar, PolarError
 from .profiles import COMPLETE, COMPLETE_KEY, EXAMPLE_BOAT_KEY, PROFILE_KEYS, Profile
 from .providers import AIS_PROVIDERS, OWN_SHIP_IDS
 from .received import Received
 from .sources import Sources
 from .synthesis import Mode
-from .world import SWITCH_COUNT, Scenario, Steering, Target, World
+from .world import SWITCH_COUNT, Scenario, Steering, Tacking, Target, World
 from .yacht import Yacht, YachtError
 
 _LOGGER = logging.getLogger(__name__)
@@ -371,6 +371,15 @@ class Simulator:
                     assign("target_heading", math.radians(degrees % 360))
                 case "steer_wind_angle":
                     assign(key, math.radians(_number(value, key, -180, 180)))
+                case "tacking":
+                    try:
+                        assign(key, Tacking(value))
+                    except ValueError as err:
+                        raise SettingsError(f"Unknown tacking: {value}") from err
+                case "tack_length":
+                    assign(key, _number(value, key, 0.1, 20) * NAUTICAL_MILE)
+                case "keel_clearance":
+                    assign(key, _number(value, key, 0, 20))
                 case "waypoint":
                     actions.append(self._waypoint_action(value))
                 case "steering":
@@ -491,6 +500,9 @@ class Simulator:
             "target_heading": round(math.degrees(world.target_heading), 1),
             "steer_wind_angle": round(math.degrees(world.steer_wind_angle), 1),
             "steering": world.steering.value,
+            "tacking": world.tacking.value,
+            "tack_length": round(world.tack_length / NAUTICAL_MILE, 2),
+            "keel_clearance": world.keel_clearance,
             "heading_variation": round(math.degrees(world.heading_variation), 1),
             "rudder_angle": round(math.degrees(world.rudder_angle), 1),
             "wind_speed": round(world.true_wind_speed / KNOT, 1),

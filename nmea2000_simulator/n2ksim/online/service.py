@@ -11,6 +11,7 @@ import aiohttp
 from .. import __version__
 from ..simulation.world import World
 from .ais import AisReceiver
+from .routes import RoutePlanner
 from .source import Addresses
 from .surroundings import Surroundings
 from .tiles import Tiles
@@ -39,6 +40,9 @@ class Online:
         self._surroundings = Surroundings(
             world, lambda: is_sending() and world.real_surroundings, places, time
         )
+        self.routes = RoutePlanner(
+            world, lambda: is_sending() and world.real_surroundings, places, time
+        )
         self._ais = AisReceiver(
             world,
             lambda: is_sending() and world.real_ais,
@@ -58,6 +62,7 @@ class Online:
         ):
             self.tiles.session = session
             tasks.create_task(self._surroundings.run(session))
+            tasks.create_task(self.routes.run(session))
             tasks.create_task(self._ais.run(session))
 
     def summary(self) -> dict[str, Any]:

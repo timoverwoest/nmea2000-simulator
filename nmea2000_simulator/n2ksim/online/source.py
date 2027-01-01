@@ -36,6 +36,7 @@ class Addresses:
     tide: str = "https://marine-api.open-meteo.com/v1/marine"
     map: str = "https://tile.openstreetmap.org/{z}/{x}/{y}.png"
     seamark: str = "https://tiles.openseamap.org/seamark/{z}/{x}/{y}.png"
+    chart: str = "https://ows.emodnet-bathymetry.eu/wcs"
 
 
 class State(StrEnum):

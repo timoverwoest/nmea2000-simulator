@@ -12,7 +12,7 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `GET /api/catalog/{key}` | één PGN met velden en huidige waarden |
 | `PATCH /api/catalog/{key}` | `enabled`, `interval_ms` (50 tot 3600000), `mode`, `overrides` |
 | `POST /api/catalog/{key}/send` | eenmaal zenden; optioneel `{"destination": 255}` |
-| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `scenario`, `target_heading`, `steering` (`keep_heading`, `wind_angle`, `waypoint`, `zigzag` of `fixed_rudder`), `steer_wind_angle` (-180 tot 180, stuurboord is positief), `waypoint` (`[breedte, lengte]`), `heading_variation` (0 tot 45), `rudder_angle` (-35 tot 35, stuurboord is positief), `wind_speed`, `wind_direction`, `depth`, `switches`, `position` (`[breedte, lengte]`), `performance` (10 tot 150), `performance_variation` (0 tot 50), `real_surroundings`, `real_ais`, `sea_map` |
+| `PATCH /api/controls` | `profile`, `sending`, `receiving`, `scenario`, `target_heading`, `steering` (`keep_heading`, `wind_angle`, `waypoint`, `zigzag` of `fixed_rudder`), `steer_wind_angle` (-180 tot 180, stuurboord is positief), `waypoint` (`[breedte, lengte]`), `tacking` (`fastest` of `fixed`), `tack_length` (0,1 tot 20 zeemijl), `keel_clearance` (0 tot 20 m), `heading_variation` (0 tot 45), `rudder_angle` (-35 tot 35, stuurboord is positief), `wind_speed`, `wind_direction`, `depth`, `switches`, `position` (`[breedte, lengte]`), `performance` (10 tot 150), `performance_variation` (0 tot 50), `real_surroundings`, `real_ais`, `sea_map` |
 | `PUT /api/polar` | `{"name": "...", "text": "..."}`: de inhoud van het CSV-bestand |
 | `DELETE /api/polar` | weer zonder polar zeilen |
 | `GET /api/boat` | de boot, of hij is gewijzigd, voorbeelden van instrumenten en de codes |

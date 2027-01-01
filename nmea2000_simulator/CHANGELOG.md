@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.9.0 - 2027-01-01
+
+- **Om land en ondiep water heen.** Op weg naar een waypoint zoekt de boot de snelste veilige route op de dieptekaart van
+  EMODnet, met je polar, de wind en de stroming. Je stelt in hoeveel water er onder de kiel moet blijven. De kaart toont
+  de route.
+- **Kies wanneer de boot overstag gaat.** **Zo min mogelijk** is bij gelijke wind het snelst. **Vaste maximale lengte** is
+  handig om te testen hoe je servers op een overstag reageren.
+- **Waypoint op land.** De boot vaart naar het dichtstbijzijnde bereikbare punt en de pagina meldt dat.
+
 ## 0.8.1 - 2027-01-01
 
 Codereview, beveiligingscontrole en optimalisatie.

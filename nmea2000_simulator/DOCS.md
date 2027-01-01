@@ -205,14 +205,39 @@ Kies op het tabblad **Kaart** de knop ⚑ en tik op de plek van het waypoint. Of
 positie in. De kaart toont het punt met een vlag en een stippellijn vanaf de boot.
 
 - **Verlijering en stroming** worden gecorrigeerd, zodat de boot recht over de grond naar het punt vaart.
-- **Ligt het punt te hoog aan de wind,** dan vaart de boot onder zeil de beste hoek uit de polar. Hij gaat overstag
-  zodra hij het punt over de andere boeg kan halen. Recht voor de wind gijpt hij op dezelfde manier. Op de motor vaart
-  hij altijd recht.
+- **Ligt het punt te hoog aan de wind,** dan kruist de boot onder zeil op de beste hoek uit de polar. Recht voor de
+  wind gijpt hij op dezelfde manier. Op de motor vaart hij altijd recht.
 - **Aankomst:** binnen 100 meter gaat de boot over op **Koers houden** en vaart hij door.
 - **Op het netwerk** staat het waypoint in PGN 129283, 129284 en 129285, als de uitrusting die zendt.
 - **Een nieuwe positie** bij **Vaar vanaf hier** wist het waypoint. Zonder keuze ligt er een punt vijf mijl van het begin.
 
-De boot kijkt niet naar land, ondieptes of andere schepen.
+#### Wanneer overstag
+
+| Keuze | Wat de boot doet |
+| --- | --- |
+| Zo min mogelijk | Hij gaat pas overstag als hij het waypoint over de andere boeg haalt. Bij gelijke wind is dat de snelste manier, maar op een lang traject duurt één slag soms uren. |
+| Vaste maximale lengte | Hij gaat ook overstag na de **maximale slaglengte** (0,2 tot 10 zeemijl). Zo test je vaak hoe je servers op een overstag reageren. |
+
+Voor ondiep water gaat hij in beide gevallen eerder overstag.
+
+#### Land en ondiep water
+
+De app zoekt de snelste veilige route op de dieptekaart van EMODnet, met jouw polar, de wind en de stroming van nu. Hij
+telt daarbij ook de tijd van het kruisen mee. De stippellijn op de kaart toont de route, zonder de slagen.
+
+- **Diep genoeg** is de diepgang bij **Jacht** plus het **water onder de kiel** dat je instelt, bij het laagste getij.
+  De app rekent dus niet op hoogwater.
+- **Nieuwe route:** na elke 2 zeemijl, en als de wind meer dan 25° draait. De app gebruikt de wind van nu en geen
+  weersverwachting.
+- **Niet bereikbaar:** ligt het waypoint op land of in te ondiep water, dan vaart de boot naar het dichtstbijzijnde punt
+  dat hij wel kan bereiken. De pagina meldt dat.
+- **Nauwkeurigheid:** de kaart heeft cellen van ongeveer 115 meter, en verder dan 5 zeemijl grotere. Smalle geulen,
+  bruggen, sluizen en havens kunnen ontbreken. Van dichtbij rekent de app opnieuw met de fijne kaart.
+- **Wanneer niet:** zonder **Echt weer, zee, getij en diepte**, buiten het gebied van EMODnet (Europa en omgeving), en bij
+  een waypoint verder dan 500 zeemijl. De boot vaart dan recht op het waypoint af.
+
+De boot ontwijkt geen schepen, windparken, boeien of verkeersbanen, en na aankomst ook geen land meer. Gebruik de
+route dus nooit om echt te varen.
 
 De roerhoek bepaalt hoe snel de boot draait: twee keer zoveel roer of snelheid is twee keer zo snel. Koers,
 draaisnelheid, roerstand, wind en positie veranderen samen mee. Bij slingeren schiet de koers iets door
@@ -409,6 +434,7 @@ echte omstandigheden op die plek op:
 | Golven en watertemperatuur | Open-Meteo Marine | elk kwartier, of na 5 zeemijl |
 | Getij en stroming, voor twee dagen vooruit | Open-Meteo Marine | elke 6 uur, of na 5 zeemijl |
 | Diepte | EMODnet Bathymetry, alleen rond Europa | elke 250 meter |
+| Dieptekaart voor de route | EMODnet Bathymetry | elke 2 zeemijl, alleen op weg naar een waypoint |
 | Schepen binnen 50 zeemijl | Open Waters AIS | doorlopend |
 
 - **De golven** laten de boot rollen, stampen en rijzen, afhankelijk van hun hoogte, periode en richting.
@@ -464,7 +490,8 @@ De gatewaypoorten hebben geen wachtwoord: dat kennen deze protocollen niet. Iede
 thuisnetwerk kan dus meelezen en berichten zenden. Stel de poorten nooit open naar internet. De
 webinterface is alleen via Home Assistant te openen.
 
-Voor live gegevens gaat de **gesimuleerde** positie naar Open-Meteo, EMODnet en Open Waters. Die diensten
+Voor live gegevens gaat de **gesimuleerde** positie naar Open-Meteo, EMODnet en Open Waters. Op weg naar een waypoint
+vraagt de app bij EMODnet ook het gebied tussen de boot en dat punt op. Die diensten
 zien daarbij het IP-adres van je internetverbinding, zoals elke website. Je contactadres en token gaan alleen
 naar Open Waters. Vul als positie liever niet je eigen ligplaats in. Wil je geen verkeer naar internet, zet dan
 alle drie de keuzes bij **Positie en live gegevens** uit.

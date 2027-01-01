@@ -635,6 +635,9 @@ def test_new_settings_survive_a_restart(database, codec):
         "waypoint": [52.75, -4.5],
         "steering": "waypoint",
         "steer_wind_angle": -45,
+        "tacking": "fixed",
+        "tack_length": 1.5,
+        "keel_clearance": 2,
         "performance": 85,
         "performance_variation": 5,
         "real_surroundings": False,
@@ -662,6 +665,9 @@ def test_new_settings_survive_a_restart(database, codec):
         {"waypoint": [91, 0]},
         {"waypoint": None},
         {"steer_wind_angle": 181},
+        {"tacking": "never"},
+        {"tack_length": 0},
+        {"keel_clearance": -1},
     ],
 )
 def test_impossible_settings_are_refused(database, codec, wish):

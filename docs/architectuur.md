@@ -79,6 +79,12 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 - **De stuurman rekent met de stroomdriehoek.** `pilot.py` leidt de koers naar een waypoint af uit stroming,
   verlijering en vaart, niet uit de grondkoers van dat moment: zonder vaart is die de richting van de stroom, en dan
   draait de boot daar achteraan.
+- **De route en de slagen zijn gescheiden.** `router.py` kiest waarlangs, met de snelheid die de boot in elke richting
+  gemiddeld haalt, kruisen inbegrepen (de bolle omhulling van de polar plus de stroming). `pilot.py` kiest wanneer de
+  boot overstag gaat. `chart.py` weet waar het diep genoeg is.
+- **Twee dieptekaarten.** `online/routes.py` plant eerst het hele traject op een grove kaart en daarna de eerste vijf
+  mijl op de fijne. Zo blijft het rekenen klein. Het zoeken draait in een eigen thread en rust langer dan het werkt,
+  anders grijpt de beveiliging tegen overbelasting in.
 - **De app haalt de kaart op, niet de browser.** Zo blijft de Content-Security-Policy dicht, blijft het adres van
   Home Assistant privé, en krijgt OpenStreetMap de herkenbare naam en de cache die het vraagt. De cache staat in
   het geheugen: hooguit 600 beelden.
