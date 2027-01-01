@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.13.0 - 2027-01-01
+
+- **De vorm hoort nu bij het jacht.** De lijnen van romp, kiel, roer, kajuit en tuigage staan bij **Jacht**, met een tekening
+  die meeverandert, en in het exportbestand. Zo ziet ook een ander jacht er in 3D goed uit. Een ouder bestand zonder vorm
+  blijft werken.
+- **Een echt onderwaterschip.** De First 36.7 heeft de romp, de loden kiel, het roer en de saildrive van de tekeningen van de
+  werf. Met de knop **≈** kijk je eronder.
+- **Helmstok of stuurwiel.** Je kiest het bij **Besturing**; de standaard is een helmstok. De stuurman zit dan aan de hoge
+  kant.
+- **Toplicht onder zeil.** Korter dan 20 meter voert de boot onder zeil alleen het driekleurige licht in de mast.
+- **Nieuwe standaardwaarden.** Zeiloppervlak, stabiliteit en hoogte van de windmeter volgen nu de gegevens van de werf en de
+  ontwerper. De boot helt daardoor iets minder. Heb je zelf een afmeting gewijzigd, dan houdt je jacht al zijn eigen waarden.
+- **Opgelost:** de lichten brandden al bij een lage zon.
+
 ## 0.12.0 - 2027-01-01
 
 - **Je jacht in 3D.** Open onder de kaart een bewegend beeld van de boot op zee, en draai eromheen, ook onder water. Romp,

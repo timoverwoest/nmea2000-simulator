@@ -10,6 +10,8 @@ import {
 
 const TURN_STEP = 10 * RADIANS;
 const ZOOM_STEP = 1.2;
+// Looking up from lower than this, the camera goes below the water.
+const BELOW = -6 * RADIANS;
 const [LOWEST, HIGHEST] = [-28 * RADIANS, 80 * RADIANS];
 
 export const createCamera = (canvas, length) => {
@@ -27,6 +29,11 @@ export const createCamera = (canvas, length) => {
     wanted.away = clamp(wanted.away * factor, 0.7 * length, 14 * length);
   };
   const reset = () => Object.assign(wanted, start);
+  // To the keel and the rudder, and back.
+  const dive = () => {
+    if (wanted.up < BELOW) return reset();
+    return Object.assign(wanted, { up: -14 * RADIANS, away: 1.15 * length });
+  };
 
   const spread = () => {
     const [a, b] = [...pointers.values()];
@@ -103,7 +110,7 @@ export const createCamera = (canvas, length) => {
     // Never in the surface itself: the eye is above the water, or below it.
     const level = sea.height(eye[0], eye[2]);
     // Once below, it stays there until it looks up again, also when a wave passes.
-    isBelow = now.up < -6 * RADIANS && (isBelow || eye[1] < level - 0.5);
+    isBelow = now.up < BELOW && (isBelow || eye[1] < level - 0.5);
     eye[1] = isBelow
       ? Math.min(eye[1], level - 0.5, -0.5)
       : Math.max(eye[1], level + 0.5, 0.3);
@@ -118,6 +125,7 @@ export const createCamera = (canvas, length) => {
     turnUp: () => move(0, TURN_STEP),
     turnDown: () => move(0, -TURN_STEP),
     reset,
+    dive,
     look,
     get isMoving() {
       return Object.keys(now).some(

@@ -152,16 +152,19 @@ Gebruik de kaart nooit om te navigeren.
 
 Met **Open het 3D-beeld** onder de kaart zie je het jacht varen, met golven, boeggolf, kielzog en buiswater.
 
-- **Het jacht** heeft de afmetingen die je bij [Jacht](#het-jacht) invult. Het is geen exacte tekening van je boot.
+- **Het jacht** heeft de afmetingen en [de vorm](#de-vorm-van-het-jacht) die je bij **Jacht** invult, ook onder water. Met
+  een helmstok zit de stuurman aan de hoge kant, met een stuurwiel staat hij erachter.
 - **De zeilen** staan aan lij en volgen de schijnbare wind. Te hoog aan de wind klapperen ze, en bij harde wind zijn ze
   kleiner. Op de motor, voor anker en in de haven zijn ze gestreken.
 - **Helling, koers, roer en snelheid** komen uit de simulatie. Stampen en rollen horen bij de getekende golven en kunnen
   verschillen van wat de sensoren zenden.
 - **De golven** hebben de hoogte, periode en richting van de echte golven. Zijn die niet bekend, dan schat het beeld ze uit
   de wind.
-- **Zon en nacht** kloppen met de plek en het moment. In het donker voert de boot navigatielichten.
+- **Zon en nacht** kloppen met de plek en het moment. Van zonsondergang tot zonsopkomst voert de boot
+  lichten: onder zeil het driekleurige toplicht, op de motor de boordlichten, het heklicht en het stoomlicht. Een jacht
+  van 20 meter of langer heeft ook onder zeil aparte lichten.
 
-Sleep om rond de boot te draaien, ook onder water. Knijp of scrol om te zoomen. Het kan ook met de
+Sleep om rond de boot te draaien, ook onder water. Knijp of scrol om te zoomen. De knop **≈** brengt je naar de kiel en het roer, en terug. Het kan ook met de
 knoppen in het beeld, of met de pijltjestoetsen, plus en min; Home gaat terug naar het eerste beeld. Met **Pauze** staat
 alles stil.
 
@@ -394,7 +397,8 @@ beste hoeken aan de wind en voor de wind. De app zoekt die hoeken per halve graa
 
 ## Het jacht
 
-Op het tabblad **Jacht** staan de afmetingen. De standaard is een Beneteau First 36.7 met diepe kiel.
+Op het tabblad **Jacht** staan de afmetingen. De standaard is een Beneteau First 36.7 met diepe kiel en
+helmstok.
 
 | Gegeven | Wat de simulator ermee doet |
 | --- | --- |
@@ -405,15 +409,33 @@ Op het tabblad **Jacht** staan de afmetingen. De standaard is een Beneteau First
 | Helling waarbij de bemanning reeft | de grootste helling; dicht daarbij neemt de helling steeds minder toe |
 | Verlijeringsfactor | verlijering = factor × helling ÷ snelheid², in graden en knopen |
 | Windmeter boven het water | invloed van de mast op de windmeting, en het aangrijpingspunt van de zeilen |
+| Besturing | helmstok of stuurwiel in het [3D-beeld](#3d-beeld) |
 
-De **stabiliteit** (metacenterhoogte) en de **verlijeringsfactor** staan niet in de gegevens van de werf. De
-standaardwaarden zijn schattingen: ze geven een geloofwaardige helling en 4 tot 5 graden verlijering aan de wind. De
+De **stabiliteit** (metacenterhoogte), de **helling waarbij de bemanning reeft** en de **verlijeringsfactor** zijn zo
+gekozen dat de standaardboot aan de wind helt en verlijert zoals de ontwerper voorspelt, met hooguit 2 graden verschil. De
 grafiek **Helling en verlijering aan de wind** laat meteen zien wat een wijziging doet. Onder zeil tonen twee punten
 de helling en verlijering van dit moment.
 
+### De vorm van het jacht
+
+Het [3D-beeld](#3d-beeld) tekent het jacht met de lijnen bij **Vorm in 3D**. De standaard is gemeten in het zijaanzicht en
+het bovenaanzicht van de First 36.7. Vul je een ander jacht in, pas dan ook de vorm aan. Zolang je dat niet doet, tekent de
+app de First 36.7 in jouw afmetingen, en staat dat erbij.
+
+Meet in een tekening van je jacht, bijvoorbeeld met een liniaal, en reken om naar procenten:
+
+- **Plaats:** de afstand vanaf het voorste punt van de boeg, in procenten van de romplengte.
+- **Hoogte:** boven de waterlijn, ook in procenten van de romplengte. Onder water is negatief.
+- **Kiel en roer:** de diepte in procenten van de diepgang, dan de plaats van de voorkant en de achterkant, en de dikte in
+  procenten van de afstand daartussen.
+- **Voorstag en zalingen:** de hoogte aan de mast, in procenten van de mast boven het dek.
+
+In een tabel is elke regel een rij, met het eerste getal oplopend. De tekening erboven verandert mee. De vorm verandert
+alleen het beeld, niet hoe de boot vaart.
+
 ### Het jacht importeren en exporteren
 
-**Exporteren** geeft een JSON-bestand met de afmetingen, de meetfouten en de polar. Wat je in een bestand weglaat,
+**Exporteren** geeft een JSON-bestand met de afmetingen, de vorm, de meetfouten en de polar. Wat je in een bestand weglaat,
 krijgt bij **Importeren** de standaardwaarde. Alleen de polar blijft dan zoals hij was; `"polar": null` haalt hem weg.
 
 ```json
@@ -421,7 +443,8 @@ krijgt bij **Importeren** de standaardwaarde. Alleen de polar blijft dan zoals h
   "format": "nmea2000-simulator-yacht",
   "version": 1,
   "name": "Beneteau First 36.7",
-  "design": { "displacement": 5870, "sail_area": 77.4, "sensor_height": 16.5 },
+  "design": { "displacement": 5870, "sail_area": 78.5, "helm": "tiller" },
+  "shape": { "drive": "shaft", "propeller": 80, "keel": [[19, 40, 52, 15], [100, 48, 57, 5]] },
   "errors": { "wind_angle": { "enabled": true, "offset": 3 } },
   "polar": { "name": "mijn-polar.csv", "text": "twa/tws;6;10\n0;0;0\n90;5;7\n" }
 }

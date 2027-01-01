@@ -33,6 +33,33 @@ export const interpolate = (table, place) => {
   return mix(low, high, (place - from) / (to - from));
 };
 
+// The same, but with a smooth line through the pairs, which never goes beyond them.
+export const curve = (table, place) => {
+  const next = table.findIndex(([key]) => key >= place);
+  if (next < 1) return interpolate(table, place);
+  const rise = (at) =>
+    (table[at][1] - table[at - 1][1]) / (table[at][0] - table[at - 1][0]);
+  const slope = (at) => {
+    const before = rise(Math.max(at, 1));
+    const after = rise(Math.min(at + 1, table.length - 1));
+    if (before * after <= 0) return 0;
+    const most = 3 * Math.min(Math.abs(before), Math.abs(after));
+    return clamp((before + after) / 2, -most, most);
+  };
+  const [[from, low], [to, high]] = [table[next - 1], table[next]];
+  const size = to - from;
+  const part = (place - from) / size;
+  const rest = 1 - part;
+  return (
+    low * rest ** 2 * (1 + 2 * part) +
+    high * part ** 2 * (1 + 2 * rest) +
+    slope(next - 1) * size * part * rest ** 2 -
+    slope(next) * size * part ** 2 * rest
+  );
+};
+export const steps = (count) =>
+  Array.from({ length: count + 1 }, (_, index) => index / count);
+
 export const subtract = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 export const cross = (a, b) => [
   a[1] * b[2] - a[2] * b[1],
@@ -98,6 +125,28 @@ export const swing = (place, angle) =>
     multiply,
     translation(place)
   );
+
+// Puts a bar with a length of one, which lies along z, between two places.
+export const span = (from, to) => {
+  const along = subtract(to, from);
+  const aside = normalize(
+    cross(
+      along,
+      Math.abs(along[0]) > Math.abs(along[1]) ? [0, 1, 0] : [1, 0, 0]
+    )
+  );
+  const over = normalize(cross(along, aside));
+  return new Float32Array([
+    ...[...aside, 0],
+    ...[...over, 0],
+    ...[...along, 0],
+    ...[...from, 1],
+  ]);
+};
+
+// Puts a part somewhere on board, and mirrors it when the side is -1.
+export const mirrored = ([x, y, z], side) =>
+  new Float32Array([side, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]);
 
 export const perspective = (height, aspect, near, far) => {
   const f = 1 / Math.tan(height / 2);

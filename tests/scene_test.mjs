@@ -1,13 +1,17 @@
 // Tests of the calculations behind the 3D view. They need no browser and no packages, so
 // Node and the JavaScript engine of macOS can both run them; see test_scene.py.
 import { createCamera } from "../nmea2000_simulator/n2ksim/web/static/js/scene-camera.js";
-import { RADIANS, attitude, transform, turn } from "../nmea2000_simulator/n2ksim/web/static/js/scene-math.js";
+import { RADIANS, attitude, curve, transform, turn } from "../nmea2000_simulator/n2ksim/web/static/js/scene-math.js";
 import { createMotion } from "../nmea2000_simulator/n2ksim/web/static/js/scene-motion.js";
 import { createSails, trim } from "../nmea2000_simulator/n2ksim/web/static/js/scene-sails.js";
 import { createSea, describeLight, describeSea, sunDirection } from "../nmea2000_simulator/n2ksim/web/static/js/scene-sea.js";
 import { createSpray } from "../nmea2000_simulator/n2ksim/web/static/js/scene-spray.js";
 import { MAX_DROPS } from "../nmea2000_simulator/n2ksim/web/static/js/scene-render.js";
-import { VERTEX_SIZE, buildYacht, lightsOn, planYacht } from "../nmea2000_simulator/n2ksim/web/static/js/scene-yacht.js";
+import SHAPE from "../nmea2000_simulator/n2ksim/data/example_shape.json" with { type: "json" };
+import { findProblem, outlines, parse } from "../nmea2000_simulator/n2ksim/web/static/js/shape-lines.js";
+import { foilRows } from "../nmea2000_simulator/n2ksim/web/static/js/scene-hull.js";
+import { VERTEX_SIZE } from "../nmea2000_simulator/n2ksim/web/static/js/scene-mesh.js";
+import { buildYacht, lightsOn, planYacht } from "../nmea2000_simulator/n2ksim/web/static/js/scene-yacht.js";
 
 const check = (condition, text) => {
   if (!condition) throw new Error(text);
@@ -17,17 +21,39 @@ const near = (value, wanted, margin, text) =>
 
 const FIRST = {
   length: 10.68, waterline: 9.23, beam: 3.45, draft: 2.2, displacement: 5870,
-  sail_area: 77.4, sensor_height: 16.5,
+  sail_area: 78.5, sensor_height: 17.2, helm: "tiller",
 };
 // Also the smallest and the largest values which the page accepts, and odd combinations.
 const DESIGNS = [
   FIRST,
+  { ...FIRST, helm: "wheel" },
   { length: 4, waterline: 3, beam: 1, draft: 0.3, displacement: 200, sail_area: 5, sensor_height: 2 },
   { length: 40, waterline: 40, beam: 15, draft: 8, displacement: 100000, sail_area: 1000, sensor_height: 60 },
   { length: 4, waterline: 40, beam: 15, draft: 0.3, displacement: 100000, sail_area: 1000, sensor_height: 2 },
   { length: 40, waterline: 36, beam: 8, draft: 5, displacement: 95000, sail_area: 900, sensor_height: 2 },
   { length: 40, waterline: 3, beam: 1, draft: 8, displacement: 200, sail_area: 5, sensor_height: 60 },
 ];
+// The usual shape, an old yacht without a cabin, and what the server just accepts.
+const SHAPES = [
+  {},
+  {
+    stem: [[0, 20], [12, 0]], transom: -15, drive: "shaft", propeller: 88,
+    bottom: [[20, 0], [45, -10], [80, 0], [100, 9]], rudder_stock: 84, mast_rake: -5,
+    keel: [[20, 25, 86, 8], [100, 45, 84, 12]], rudder: [[10, 84, 91, 9], [90, 84, 90, 9]],
+    cabin: [], windows: [], hull_windows: [], spreaders: [],
+  },
+  {
+    sheer: [[0, 2], [100, 2]], bottom: [[0, 30], [100, 30]], stem: [[39, 40], [40, 40]],
+    deck: [[0, 0], [1, 0]], transom: 20, mast: 70, boom_length: 70, boom_height: 5,
+    keel: [[0, 0, 1, 1], [100, 99, 100, 60]], drive: "none", forestay: 50,
+    cockpit_start: 97, cockpit_end: 99, cabin: [[99, 20]], windows: [[0, 100]],
+  },
+  {
+    sheer: [[0, 40], [100, 40]], bottom: [[0, -30], [100, -30]], transom: -20, mast: 10,
+    stem: [[0, 0], [40, 0]], forestay: 50, cockpit_start: 23, cockpit_end: 25, boom_height: 60, rudder_stock: 50, propeller: 40,
+  },
+];
+const draw = (design, shape = {}) => planYacht({ design, shape: { ...SHAPE, ...shape } });
 const BOAT = {
   activity: "sailing", heading: 90, heel: 20, rudder: 0, leeway: 3, speed_water: 6,
   wind_speed_apparent: 15, wind_angle_apparent: 315, wind_speed_true: 12,
@@ -58,7 +84,7 @@ const tests = {
     near(turn(350 * RADIANS, 10 * RADIANS), 20 * RADIANS, 1e-9, "past north");
   },
   "the yacht has the dimensions of the user": () => {
-    const parts = buildYacht(planYacht(FIRST));
+    const parts = buildYacht(draw(FIRST));
     const all = [parts.fixed, parts.rudder];
     const [stern, height] = [range(all, 2), range(all, 1)];
     near(stern[1] - stern[0], FIRST.length, 0.4, "length");
@@ -68,20 +94,134 @@ const tests = {
     check(beam[1] - beam[0] >= FIRST.beam * 0.97, "beam");
     check(beam[1] - beam[0] <= FIRST.beam * 1.05, "beam");
   },
+  "the hull and the keel are those of the builder": () => {
+    const plan = draw(FIRST);
+    near(plan.lines.bottom(0), -0.44, 0.02, "depth of the body");
+    near(plan.main.head - plan.main.tack, 13.85, 0.15, "luff of the mainsail");
+    near(plan.main.foot, 4.75, 0.15, "foot of the mainsail");
+    near(plan.mast.at(plan.freeboard) - plan.jib.bow, 3.97, 0.15, "foretriangle");
+    const { lines } = plan;
+    const COUNT = 120;
+    let volume = 0;
+    for (let a = 0; a < COUNT; a++) {
+      const places = Array.from({ length: COUNT + 1 }, (_, b) => lines.place((a + 0.5) / COUNT, b / COUNT));
+      let area = 0;
+      for (let b = 1; b <= COUNT; b++) {
+        const [low, high] = [places[b - 1], places[b]];
+        area += (low[0] + high[0]) * Math.max(0, Math.min(high[1], 0) - Math.min(low[1], 0));
+      }
+      const [from, to] = [a, a + 1].map((edge) => lines.place(edge / COUNT, 0.3)[2]);
+      volume += area * (to - from);
+    }
+    // The keel and the rudder carry the rest of the weight.
+    near(volume, FIRST.displacement / 1025 - 0.18, 0.35, "volume of the hull");
+    const rows = foilRows(plan, SHAPE.keel, lines);
+    const section = ({ front, back, half }) => 2 * half * (back - front) * 0.693;
+    const lead = rows.slice(1).reduce((sum, row, index) =>
+      sum + ((section(row) + section(rows[index])) / 2) * (rows[index].y - row.y), 0) * 11340;
+    near(lead, 1745, 90, "lead in the keel");
+  },
+  "the helmsman sits to windward and holds the tiller": () => {
+    const plan = draw(FIRST);
+    const parts = buildYacht(plan);
+    const where = (side, rudder = 0, activity = "sailing") =>
+      Object.fromEntries(parts.follow({ side, rudder, main: 0.3, activity }));
+    check(where(1).crew[12] < -0.5 && where(-1).crew[12] > 0.5, "the high side");
+    // The extension begins at the tip of the tiller, wherever that is.
+    const tip = transform(where(1, 0.4).extension, [0, 0, 0]);
+    const straight = transform(where(1, 0).extension, [0, 0, 0]);
+    near(straight[0], 0, 1e-6, "amidships");
+    check(Math.abs(tip[0]) > 0.3, "moves with the rudder");
+    const bar = range([parts.rudder], 2);
+    near(bar[0], straight[2], 0.05, "the tiller is part of the rudder");
+    check(!where(1, 0, "anchored").crew, "nobody steers at anchor");
+    const wheel = buildYacht(draw({ ...FIRST, helm: "wheel" }));
+    check(range([wheel.rudder], 1)[1] < 0.5, "no tiller with a wheel");
+    check(wheel.follow({ side: 1, rudder: 0, main: 0, activity: "sailing" }).every(([name]) => name !== "extension"), "no extension");
+  },
+  "a smooth line stays between the numbers of its table": () => {
+    const table = [[0, 0], [40, 100], [80, 100], [96, 80]];
+    for (let place = 0; place <= 100; place += 0.5) {
+      const value = curve(table, place);
+      check(value >= -1e-9 && value <= 100 + 1e-9, `${value} at ${place}`);
+    }
+    near(curve(table, 60), 100, 1e-9, "flat between two equal numbers");
+    for (const [place, value] of table) near(curve(table, place), value, 1e-9, "through it");
+  },
+  "a stern which leans aft keeps its lines, also in the sketch": () => {
+    for (const transom of [-15, -5, 0, 5, 15]) {
+      const shape = {
+        ...SHAPE, transom, stem: [[0, 10], [12, 0]],
+        bottom: [[10, 0], [45, -6], [75, -1], [100, 5]],
+      };
+      const plan = draw(FIRST, shape);
+      const { lines } = plan;
+      for (const part of [0.3, 0.6, 0.85, 1]) {
+        const [, y, z] = lines.place(part, 0);
+        near(y, lines.bottom(z), 0.02, `lowest line, transom ${transom}`);
+      }
+      const end = Math.max(...Array.from({ length: 11 }, (_, up) => lines.place(1, up / 10)[2]));
+      near(end, FIRST.length / 2, 0.01, "length");
+      const { hull } = outlines({ design: FIRST, shape });
+      near(Math.max(...hull.map(([along]) => along)), 100, 1e-9, "length of the sketch");
+      const [, y, z] = lines.place(1, 0);
+      const corner = hull.find(([along]) => Math.abs((along / 100 - 0.5) * FIRST.length - z) < 0.01);
+      near((-corner[1] / 100) * FIRST.length, y, 0.02, "corner of the sketch");
+      const [root] = foilRows(plan, shape.rudder, lines);
+      check(root.y > lines.bottom((root.front + root.back) / 2), "the rudder begins in the hull");
+    }
+  },
+  "there is no cabin outside its table": () => {
+    const at = (cabin, place) => {
+      const { vertices } = buildYacht(draw(FIRST, { cabin, windows: [] })).fixed;
+      let high = -Infinity;
+      for (let index = 0; index < vertices.length; index += VERTEX_SIZE) {
+        const [x, y, z] = vertices.slice(index, index + 3);
+        const isNear = Math.abs(z - (place / 100 - 0.5) * FIRST.length) < 0.3;
+        if (Math.abs(x) < 0.01 && isNear && y < 1.75) high = Math.max(high, y);
+      }
+      return high;
+    };
+    near(at([[30, 3], [65, 5]], 10), at([], 10), 0.01, "ahead of the cabin");
+    near(at([[30, 3], [65, 5]], 80), at([], 80), 0.01, "behind the cabin");
+    check(at([[30, 3], [65, 5]], 50) > at([], 50) + 0.2, "the cabin itself");
+  },
+  "the tables are read as people write them, and checked as on the server": () => {
+    const limit = { columns: [[0, 100], [0, 50], [0, 50]], least: 2, most: 3, span: 1 };
+    const problem = (text) => findProblem(parse(text), limit)?.[0] ?? null;
+    check(JSON.stringify(parse("0  1,5 2\n\n 10;3 ; 4;\n")) === "[[0,1.5,2],[10,3,4]]", "numbers");
+    check(problem("0 1 2\n10 3 4") === null, "good");
+    check(problem("0 1 2") === "shape_rows", "too few rows");
+    check(problem("0 1 2\n10 3;") === "shape_rows", "a missing number");
+    check(problem("0 1 2\n10;;4") === "shape_rows", "an empty number");
+    check(problem("0 1 2\n10 x 4") === "shape_rows", "no number");
+    check(problem("0 1 2\n101 3 4") === "shape_outside", "too large");
+    check(problem("5 1 2\n5 3 4") === "shape_order", "order");
+    check(problem("0 1 2\n10 4 4") === "shape_ends", "ends before it starts");
+  },
   "every yacht can be drawn": () => {
-    for (const design of DESIGNS) {
-      const plan = planYacht(design);
+    const all = DESIGNS.flatMap((design) => SHAPES.map((shape) => [design, shape]));
+    for (const [design, shape] of all) {
+      const plan = draw(design, shape);
       check(plan.main.head > plan.main.tack + 0.5, "the sail is above the boom");
       check(plan.mast.hounds > plan.jib.tack, "the foresail is above the deck");
+      const lines = outlines({ design, shape: plan.shape });
+      check(Object.values(lines).flat(2).every(Number.isFinite), "sketch");
       const sails = createSails(plan);
       sails.update({ side: 1, mainAngle: 1, jibAngle: 0.5, flap: 1, reef: 1, hoist: 1, time: 3 });
-      const { lights, ...parts } = buildYacht(plan);
+      const { lights, follow, ...parts } = buildYacht(plan);
       for (const part of [...Object.values(parts), sails]) {
         check(part.vertices.every(Number.isFinite), `number in ${design.length}`);
         const count = part.vertices.length / VERTEX_SIZE;
         check(part.indices.every((index) => index < count), "index");
       }
       check(lights.flat().every(Number.isFinite), "lights");
+      for (const side of [-1, -0.2, 0, 1]) {
+        for (const [name, move] of follow({ side, rudder: 0.3, main: 1, activity: "sailing" })) {
+          check(parts[name], name);
+          check(move === null || move.every(Number.isFinite), `${name} in ${design.length}`);
+        }
+      }
     }
   },
   "the sails are on the other side than the wind": () => {
@@ -91,7 +231,7 @@ const tests = {
     check(trim(0.6, 12).main < trim(2.5, 12).main, "eased before the wind");
     check(trim(0.05, 12).flap === 1 && trim(0.8, 12).flap === 0, "flapping");
     check(trim(0.8, 35).reef < trim(0.8, 10).reef, "reefed");
-    const sails = createSails(planYacht(FIRST));
+    const sails = createSails(draw(FIRST));
     const where = (side) => {
       const data = sails.update({ side, mainAngle: 1, jibAngle: 0.5, flap: 0, reef: 1, hoist: 1, time: 0 });
       return range([{ vertices: data }], 0);
@@ -105,7 +245,7 @@ const tests = {
       for (const key of ["main", "jib", "flap", "reef"]) near(a[key], b[key], 1e-9, `${key} at ${degrees}`);
       check(a.side === -b.side, "side");
     }
-    const sails = createSails(planYacht(FIRST));
+    const sails = createSails(draw(FIRST));
     for (const angle of [0.2, 0.8, 1.35]) {
       const [port, starboard] = [-1, 1].map((side) =>
         sails.update({ side, mainAngle: angle, jibAngle: angle, flap: 0, reef: 1, hoist: 1, time: 0 }).slice()
@@ -117,7 +257,7 @@ const tests = {
     }
   },
   "the boom follows the wind of the server on every tack": () => {
-    const [plan, sea, motion] = [planYacht(FIRST), createSea(), createMotion()];
+    const [plan, sea, motion] = [draw(FIRST), createSea(), createMotion()];
     sea.set(describeSea(status()), 0);
     sea.step(0, 0, 0);
     const settle = (angle) => {
@@ -139,7 +279,7 @@ const tests = {
       { addEventListener: (name, listener) => { listeners[name] = listener; } },
       FIRST.length
     );
-    const [plan, sea] = [planYacht(FIRST), createSea()];
+    const [plan, sea] = [draw(FIRST), createSea()];
     sea.set(describeSea(status({ wave_height: 0.01, wind_speed_true: 0 })), 0);
     sea.step(0, 0, 0);
     let last = camera.look(0, 0, plan, sea);
@@ -171,9 +311,16 @@ const tests = {
     press("Home");
     for (let frame = 0; frame < 240; frame++) last = camera.look(1 / 60, 0, plan, sea);
     check(last.eye[1] > 5, "back");
+    // The button goes below the water, also when the view is almost level.
+    for (let count = 0; count < 3; count++) press("ArrowDown");
+    for (const [isUnder, text] of [[true, "under"], [false, "and back"]]) {
+      camera.dive();
+      for (let frame = 0; frame < 240; frame++) last = camera.look(1 / 60, 0, plan, sea);
+      check(last.eye[1] < 0 === isUnder, text);
+    }
   },
   "the sails have about the area of the user": () => {
-    const sails = createSails(planYacht(FIRST));
+    const sails = createSails(draw(FIRST));
     const data = sails.update({ side: 1, mainAngle: 0.3, jibAngle: 0.3, flap: 0, reef: 1, hoist: 1, time: 0 });
     const place = (index) => data.subarray(index * VERTEX_SIZE, index * VERTEX_SIZE + 3);
     let area = 0;
@@ -231,7 +378,7 @@ const tests = {
     check(night.day === 0 && night.direction[1] > 0, "moon");
   },
   "the movement between two messages is smooth": () => {
-    const plan = planYacht(FIRST);
+    const plan = draw(FIRST);
     const sea = createSea();
     const motion = createMotion();
     motion.update(status({ heading: 350 }));
@@ -272,11 +419,22 @@ const tests = {
     check(spray.write([1, 1, 1], []) === 0, "cleared");
   },
   "the lights follow the rules": () => {
-    const shown = (activity, degrees) =>
-      lightsOn(activity, degrees * RADIANS).map((light) => (light ? 1 : 0)).join("");
+    const shown = (activity, degrees, length = 25) =>
+      lightsOn(activity, degrees * RADIANS, length).map((light) => (light ? 1 : 0)).join("");
     check(shown("sailing", -45) === "10000", "port");
     check(shown("sailing", 45) === "01000", "starboard");
     check(shown("sailing", 0) === "11000", "ahead");
+    // A smaller yacht under sail has one light at the top of the mast.
+    const top = (degrees) => {
+      check(shown("sailing", degrees, 10.68) === "00001", `top at ${degrees}`);
+      return lightsOn("sailing", degrees * RADIANS, 10.68)[4];
+    };
+    check(top(-45)[0] > top(-45)[1], "red to port");
+    check(top(45)[1] > top(45)[0], "green to starboard");
+    check(Math.min(...top(170)) > 0.7, "white astern");
+    check(shown("motoring", 45, 10.68) === "01010", "under engine, the top light is off");
+    const sky = (hour) => describeLight(sunDirection(54, 8, Date.UTC(2026, 0, 1, hour)));
+    check(!sky(8).isDark && !sky(14).isDark && sky(17).isDark, "only from sunset");
     check(shown("motoring", 170) === "00100", "stern");
     check(shown("motoring", 45) === "01010", "masthead");
     check(shown("anchored", 170) === "00001", "anchor");

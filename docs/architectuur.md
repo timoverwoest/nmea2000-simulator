@@ -71,7 +71,7 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
   meting van, voor de berichten, de logstand en de webinterface. Zo kan een fout de vaart niet veranderen.
 - **De fouten volgen uit de natuurkunde,** niet uit de formules van een plugin. Anders bleef een fout in zo'n formule
   onzichtbaar.
-- **Jacht en instrumenten zijn twee bestanden.** `yacht.py` beschrijft de romp en de fouten, `boat.py` de apparaten.
+- **Jacht en instrumenten zijn twee bestanden.** `yacht.py` beschrijft de romp en de fouten, `shape.py` de vorm in 3D, `boat.py` de apparaten.
 - **Wat iemand zendt, hoort bij het apparaat.** Twee apparaten kunnen van hetzelfde PGN een ander deel zenden,
   zoals water- en luchttemperatuur.
 - **Het roer stuurt.** De draaisnelheid volgt uit snelheid maal roerhoek, gedeeld door de bootlengte, met een

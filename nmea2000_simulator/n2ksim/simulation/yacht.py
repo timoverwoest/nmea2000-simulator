@@ -1,4 +1,4 @@
-"""The yacht itself, and the errors of its sensors, which the user can change.
+"""The yacht itself, its shape in the 3D view, and the errors of its sensors, which the user can change.
 
 ``data`` is the complete description in the units of the user, as in the file: meters,
 kilograms, degrees and percents.
@@ -6,13 +6,31 @@ kilograms, degrees and percents.
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field, fields
+from dataclasses import asdict, dataclass, fields
 import math
 from typing import Any
+
+from .description import YachtError, choice, known, limits_of, number, read
+from .shape import Shape
 
 FORMAT = "nmea2000-simulator-yacht"
 VERSION = 1
 _MAX_NAME = 40
+_NAME = "Beneteau First 36.7"
+# What a version before 0.13.0 saved when nobody had changed the dimensions.
+_FORMER_DESIGN = {
+    "length": 10.68,
+    "waterline": 9.23,
+    "beam": 3.45,
+    "draft": 2.2,
+    "displacement": 5870,
+    "sail_area": 77.4,
+    "metacentric_height": 1.07,
+    "max_heel": 25,
+    "leeway_factor": 9,
+    "sensor_height": 16.5,
+}
+_PARTS = ("design", "shape", "errors")
 _AIR_DENSITY = 1.225
 _GRAVITY = 9.81
 _KNOT = 1852 / 3600
@@ -27,28 +45,25 @@ _MIN_LEEWAY_KNOTS = 3
 _MAX_LEEWAY = math.radians(10)
 
 
-class YachtError(ValueError):
-    """The description of the yacht is not valid."""
-
-
-def _value(default: float, low: float, high: float, unit: str = "") -> Any:
-    return field(default=default, metadata={"low": low, "high": high, "unit": unit})
-
-
 @dataclass(frozen=True, slots=True)
 class Design:
-    """The dimensions of the yacht; the default is a Beneteau First 36.7."""
+    """The dimensions of the yacht; the default is a Beneteau First 36.7.
 
-    length: float = _value(10.68, 4, 40, "m")
-    waterline: float = _value(9.23, 3, 40, "m")
-    beam: float = _value(3.45, 1, 15, "m")
-    draft: float = _value(2.2, 0.3, 8, "m")
-    displacement: float = _value(5870, 200, 100_000, "kg")
-    sail_area: float = _value(77.4, 5, 1000, "m²")
-    metacentric_height: float = _value(1.07, 0.2, 5, "m")
-    max_heel: float = _value(25, 5, 45, "°")
-    leeway_factor: float = _value(9, 0, 30)
-    sensor_height: float = _value(16.5, 2, 60, "m")
+    The stability and the largest heel fit the heel which the designer predicts for that
+    yacht close to the wind, in 4 to 30 knots of true wind.
+    """
+
+    length: float = number(10.68, 4, 40, "m")
+    waterline: float = number(9.23, 3, 40, "m")
+    beam: float = number(3.45, 1, 15, "m")
+    draft: float = number(2.2, 0.3, 8, "m")
+    displacement: float = number(5870, 200, 100_000, "kg")
+    sail_area: float = number(78.5, 5, 1000, "m²")
+    metacentric_height: float = number(1.45, 0.2, 5, "m")
+    max_heel: float = number(24, 5, 45, "°")
+    leeway_factor: float = number(9, 0, 30)
+    sensor_height: float = number(17.2, 2, 60, "m")
+    helm: str = choice("tiller", "wheel")
 
     @property
     def hull_speed(self) -> float:
@@ -97,62 +112,62 @@ class Switch:
 class WindAngle(Switch):
     """The wind vane is not in line with the boat; to starboard is positive."""
 
-    offset: float = _value(3, -30, 30, "°")
+    offset: float = number(3, -30, 30, "°")
 
 
 @dataclass(frozen=True, slots=True)
 class WindSpeed(Switch):
     """The cups turn too fast or too slowly."""
 
-    percent: float = _value(5, -50, 50, "%")
+    percent: float = number(5, -50, 50, "%")
 
 
 @dataclass(frozen=True, slots=True)
 class WindNoise(Switch):
     """Each measurement differs a little; the standard deviations."""
 
-    percent: float = _value(4, 0, 30, "%")
-    angle: float = _value(2, 0, 20, "°")
+    percent: float = number(4, 0, 30, "%")
+    angle: float = number(2, 0, 20, "°")
 
 
 @dataclass(frozen=True, slots=True)
 class Upwash(Switch):
     """The sails bend the wind before it reaches the sensor."""
 
-    slope: float = _value(0.05, 0, 0.3)
-    offset: float = _value(1.5, 0, 4, "°")
+    slope: float = number(0.05, 0, 0.3)
+    offset: float = number(1.5, 0, 4, "°")
 
 
 @dataclass(frozen=True, slots=True)
 class Gradient(Switch):
     """At the top of the mast there is more wind than at ten meters."""
 
-    exponent: float = _value(0.14, 0, 0.5)
+    exponent: float = number(0.14, 0, 0.5)
 
 
 @dataclass(frozen=True, slots=True)
 class Log(Switch):
     """The paddle wheel is wrong, also depending on the heel and the tack."""
 
-    percent: float = _value(-5, -50, 50, "%")
-    heel: float = _value(-2, -20, 20, "%")
-    side: float = _value(0, -20, 20, "%")
+    percent: float = number(-5, -50, 50, "%")
+    heel: float = number(-2, -20, 20, "%")
+    side: float = number(0, -20, 20, "%")
 
 
 @dataclass(frozen=True, slots=True)
 class Compass(Switch):
     """The compass is mounted askew, and iron on board pulls at it."""
 
-    offset: float = _value(2, -30, 30, "°")
-    deviation: float = _value(3, 0, 20, "°")
+    offset: float = number(2, -30, 30, "°")
+    deviation: float = number(3, 0, 20, "°")
 
 
 @dataclass(frozen=True, slots=True)
 class Attitude(Switch):
     """The sensor of heel and trim is not mounted level."""
 
-    roll: float = _value(2, -20, 20, "°")
-    pitch: float = _value(1, -20, 20, "°")
+    roll: float = number(2, -20, 20, "°")
+    pitch: float = number(1, -20, 20, "°")
 
 
 @dataclass(frozen=True, slots=True)
@@ -173,15 +188,15 @@ class Errors:
 
 
 class Yacht:
-    """The dimensions of the yacht and the errors of its sensors."""
+    """The dimensions of the yacht, its shape, and the errors of its sensors."""
 
     def __init__(self, data: Any = None) -> None:
         """Check a description; what it leaves out gets the default."""
         content = {"format": FORMAT, "version": VERSION} if data is None else data
-        _known(content, "The file", {"format", "version", "name", "design", "errors"})
+        known(content, "The file", {"format", "version", "name", *_PARTS})
         if content.get("format") != FORMAT or content.get("version") != VERSION:
             raise YachtError(f"This is not a file of {FORMAT}, version {VERSION}")
-        name = content.get("name", "Beneteau First 36.7")
+        name = content.get("name", _NAME)
         if (
             not isinstance(name, str)
             or not 0 < len(name.strip()) <= _MAX_NAME
@@ -189,18 +204,37 @@ class Yacht:
         ):
             raise YachtError(f"name must be a text of 1 to {_MAX_NAME} characters")
         self.name = name.strip()
-        self.design: Design = _read(Design, content.get("design", {}), "design")
-        groups = _known(
+        self.design: Design = read(Design, content.get("design", {}), "design")
+        self.shape: Shape = read(Shape, content.get("shape", {}), "shape")
+        self.shape.check()
+        groups = known(
             content.get("errors", {}), "errors", {item.name for item in fields(Errors)}
         )
         self.errors = Errors(
             **{
-                item.name: _read(
+                item.name: read(
                     type(item.default), groups.get(item.name, {}), item.name
                 )
                 for item in fields(Errors)
             }
         )
+
+    @classmethod
+    def restore(cls, saved: Any) -> Yacht:
+        """Return a saved yacht; dimensions nobody changed get the new defaults."""
+        if isinstance(saved, dict) and saved.get("design") == _FORMER_DESIGN:
+            saved = {key: value for key, value in saved.items() if key != "design"}
+        return cls(saved)
+
+    @property
+    def has_borrowed_shape(self) -> bool:
+        """Return whether another yacht is drawn with the lines of the default one."""
+        usual, design = Design(), self.design
+        is_other = self.name != _NAME or any(
+            getattr(design, key) != getattr(usual, key)
+            for key in ("length", "beam", "draft")
+        )
+        return is_other and self.shape == Shape()
 
     @property
     def data(self) -> dict[str, Any]:
@@ -210,43 +244,15 @@ class Yacht:
             "version": VERSION,
             "name": self.name,
             "design": asdict(self.design),
+            "shape": self.shape.data,
             "errors": asdict(self.errors),
         }
 
 
 def limits() -> dict[str, Any]:
-    """Return the unit and the limits of everything which has a number."""
+    """Return the unit and the limits of each number, and the choices of the rest."""
     return {
-        "design": _limits(Design),
-        "errors": {item.name: _limits(type(item.default)) for item in fields(Errors)},
+        "design": limits_of(Design),
+        "shape": limits_of(Shape),
+        "errors": {item.name: limits_of(type(item.default)) for item in fields(Errors)},
     }
-
-
-def _limits(kind: Any) -> dict[str, Any]:
-    return {item.name: dict(item.metadata) for item in fields(kind) if item.metadata}
-
-
-def _read(kind: Any, data: Any, name: str) -> Any:
-    known = {item.name: item for item in fields(kind)}
-    content = _known(data, name, set(known))
-    for key, value in content.items():
-        where = f"{name}: {key}"
-        if key == "enabled":
-            if not isinstance(value, bool):
-                raise YachtError(f"{where} must be true or false")
-            continue
-        low, high = known[key].metadata["low"], known[key].metadata["high"]
-        if isinstance(value, bool) or not isinstance(value, int | float):
-            raise YachtError(f"{where} must be a number")
-        if not low <= value <= high:
-            raise YachtError(f"{where} must be between {low} and {high}")
-    return kind(**content)
-
-
-def _known(value: Any, name: str, known: set[str]) -> dict[str, Any]:
-    if not isinstance(value, dict):
-        raise YachtError(f"{name} must be an object")
-    if unknown := set(value) - known:
-        shown = ", ".join(sorted(str(item)[:40] for item in unknown)[:5])
-        raise YachtError(f"{name} has something unknown: {shown}")
-    return value

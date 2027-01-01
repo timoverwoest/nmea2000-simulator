@@ -259,10 +259,10 @@ void main() {
     // The antifouling, with the boot top above it.
     float line = vAboard.y;
     float soft = max(fwidth(line), 0.002);
-    vec3 under = vec3(0.05, 0.08, 0.17);
-    base = mix(under, base, smoothstep(0.05, 0.05 + soft, line));
+    vec3 under = vec3(0.07, 0.13, 0.26);
+    base = mix(under, base, smoothstep(0.1, 0.1 + soft, line));
     base = mix(base, under * 1.3,
-      smoothstep(0.1, 0.1 + soft, line) * (1.0 - smoothstep(0.17, 0.17 + soft, line)));
+      smoothstep(0.15, 0.15 + soft, line) * (1.0 - smoothstep(0.24, 0.24 + soft, line)));
     shine = 0.6;
   } else if (vLook > 2.5 && vLook < 3.5) {
     shine = 1.5;
@@ -285,7 +285,14 @@ void main() {
   vec3 back = reflect(-eye, normal);
   light += shine * mirror * (back.y > 0.0 ? sky(back) : deep() * 2.0);
   light += shine * uSunColor * pow(direct > 0.0 ? max(dot(normal, halfway), 0.0) : 0.0, 90.0);
-  if (vPlace.y < 0.0) light = mix(deep() * 2.0, light, exp(vPlace.y * 0.35));
+  if (uEye.y < 0.0) {
+    // Below the water the light comes from the surface, and a little from everywhere.
+    float above = 0.5 + 0.5 * normal.y;
+    light = (base + 0.02) * vec3(0.55, 1.0, 1.05) * (0.15 + 0.85 * uDay)
+      * (0.45 + 0.9 * above + 0.35 * abs(dot(normal, eye)));
+  } else if (vPlace.y < 0.0) {
+    light = mix(deep() * 2.0, light, exp(vPlace.y * 0.35));
+  }
   color = vec4(film(mist(light, vPlace)), 1.0);
 }`;
 

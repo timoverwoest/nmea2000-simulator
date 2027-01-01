@@ -535,15 +535,15 @@ class Simulator:
             for entry in self.catalog
             if (settings := entry.settings())
         }
-        polar = self.world.polar
+        polar, yacht = self.world.polar, self.world.yacht.data
         return {
             "version": 1,
             "controls": self.controls(),
             "polar": None
             if polar is None
             else {"name": polar.name, "text": polar.text},
-            # Without changes, a new version of the app can improve the example.
-            "yacht": self.world.yacht.data,
+            # Without changes, a new version of the app can improve the examples.
+            "yacht": None if yacht == Yacht().data else yacht,
             "boat": None if self.boat is self.example_boat else self.boat.data,
             "entries": entries,
         }
@@ -557,7 +557,7 @@ class Simulator:
                 _LOGGER.warning("The saved boat is skipped: %s", err)
         if state.get("yacht") is not None:
             try:
-                self.set_yacht(Yacht(state["yacht"]))
+                self.set_yacht(Yacht.restore(state["yacht"]))
             except YachtError as err:
                 _LOGGER.warning("The saved yacht is skipped: %s", err)
         controls = state.get("controls")

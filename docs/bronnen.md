@@ -58,5 +58,10 @@ Gelezen op 2026-12-31.
 | Verlijering = factor × helling ÷ snelheid² | [Starpath](https://www.starpath.com/calc/WindCor.html) en [Sailboat Instruments](https://sailboatinstruments.blogspot.com) |
 | Welke fouten Signal K corrigeert | broncode van [Advanced Wind](https://github.com/Asw1n/advancedwind) 2.11.0 en [Speed and Current](https://github.com/Asw1n/speedandcurrent) 2.6.0 |
 | Teken van de trim: positief is boeg omhoog | [Signal K-schema](https://github.com/SignalK/specification), `navigation.attitude` |
-| Metacenterhoogte 1,07 m, verlijeringsfactor 9, aangrijpingspunten van zeil en kiel | aanname; geen meetgegevens gevonden |
-| Hoogte van de windmeter 16,5 m | schatting |
+| Zeiloppervlak 78,5 m², grootzeil, kluiver en kielgewicht | technische gegevens van de werf (Beneteau) |
+| Metacenterhoogte 1,45 m, grootste helling 24° en verlijeringsfactor 9 | aangepast aan de snelheidsvoorspelling van de ontwerper (Farr Yacht Design) voor 4 tot 30 knopen ware wind |
+| Aangrijpingspunten van zeil en kiel | aanname |
+| Hoogte van de windmeter 17,2 m | masttop op 16,8 m in het zijaanzicht, plus de steun van de windmeter (schatting) |
+| Lijnen van romp, kiel, roer, kajuit en tuigage (`example_shape.json`) | gemeten in het zijaanzicht en het bovenaanzicht van de werf |
+| Dikte van kiel en roer, en de ronding van de spanten | niet op de tekening; zo gekozen dat het kielgewicht en de waterverplaatsing kloppen |
+| Lichten onder zeil en op de motor | Bepalingen ter voorkoming van aanvaringen op zee, voorschrift 23 en 25 |

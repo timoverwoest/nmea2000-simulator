@@ -317,6 +317,18 @@ async def test_every_setting_of_the_yacht_has_a_text(client):
     text = (STATIC / "js" / "i18n.js").read_text(encoding="utf-8")
     known = set(re.findall(r"^    (\w+):", text, re.MULTILINE))
     names = {f"design_{name}" for name in limits["design"]}
+    names |= {f"shape_{name}" for name in limits["shape"]}
+    names |= {
+        f"shape_{name}_hint"
+        for name, limit in limits["shape"].items()
+        if "columns" in limit
+    }
+    names |= {
+        f"{part}_{name}_{choice}"
+        for part in ("design", "shape")
+        for name, limit in limits[part].items()
+        for choice in limit.get("choices", [])
+    }
     for error, settings in limits["errors"].items():
         names |= {f"error_{error}", f"error_{error}_hint"}
         names |= {f"setting_{name}" for name in settings}
@@ -435,3 +447,22 @@ def test_app_configuration_agrees_with_the_code():
         texts = yaml.safe_load(path.read_text(encoding="utf-8"))
         assert set(texts["configuration"]) == set(config["schema"])
         assert set(texts["network"]) == set(config["ports"])
+
+
+async def test_shape_of_the_yacht_goes_along_with_the_file(client):
+    usual = (await (await client.get("/api/yacht")).json())["yacht"]["shape"]
+    other = {**YACHT, "name": "Long keel", "shape": {"keel": [[10, 20, 90, 8]]}}
+    assert (await client.put("/api/yacht", json=other)).status == 400
+    other["shape"]["keel"].append([100, 40, 88, 10])
+    assert (await client.put("/api/yacht", json=other)).status == 200
+    exported = await (await client.get("/api/yacht/file")).json()
+    assert exported["shape"] == {**usual, **other["shape"]}
+    assert (await client.put("/api/yacht", json=exported)).status == 200
+    answer = await (await client.get("/api/yacht")).json()
+    assert answer["yacht"]["shape"] == exported["shape"]
+    assert not answer["borrowed_shape"]
+    # Another yacht from an older file still has the lines of the default one.
+    assert (await client.put("/api/yacht", json={**YACHT, "name": "Old"})).status == 200
+    answer = await (await client.get("/api/yacht")).json()
+    assert answer["borrowed_shape"]
+    assert answer["yacht"]["shape"] == usual

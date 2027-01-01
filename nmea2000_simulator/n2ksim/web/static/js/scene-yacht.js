@@ -1,61 +1,41 @@
-// The shape of the yacht, drawn from its dimensions: an ordinary modern cruiser-racer, and
-// not the exact lines of one design. On board, x points to starboard, y up from the
-// waterline, and z aft from the middle.
+// Everything above the deck, and the parts which move, from the dimensions and the shape
+// of the yacht. On board, x points to starboard, y up from the waterline, and z aft from
+// the middle.
+import {
+  addHull,
+  addKeel,
+  addPropeller,
+  addRudder,
+  createLines,
+  createRuler,
+  WHITE,
+} from "./scene-hull.js";
 import {
   CIRCLE,
   RADIANS,
   clamp,
-  cross,
   interpolate,
+  mirrored,
   mix,
   mix3,
-  normalize,
-  smoothstep,
-  subtract,
+  span,
+  steps,
+  swing,
+  transform,
 } from "./scene-math.js";
+import { LOOK, createMesh } from "./scene-mesh.js";
 
 const USUAL_LENGTH = 10.68;
-const WATER_DENSITY = 1025;
-// Place, normal, color, and how the surface looks.
-export const VERTEX_SIZE = 10;
-export const LOOK = { smooth: 0, hull: 1, sail: 2, glass: 3, teak: 4, flat: 5 };
 
-const WHITE = [0.86, 0.87, 0.86];
 const DECK = [0.74, 0.75, 0.73];
 const TEAK = [0.5, 0.33, 0.19];
 const METAL = [0.6, 0.62, 0.65];
 const DARK = [0.05, 0.06, 0.08];
-const BELOW = [0.05, 0.08, 0.17];
 const CANVAS = [0.1, 0.17, 0.32];
 const JACKET = [0.75, 0.1, 0.07];
+const SKIN = [0.72, 0.5, 0.38];
 
-// Half of the width of the deck, from the bow to the stern.
-const WIDTH = [
-  [0, 0],
-  [0.03, 0.1],
-  [0.1, 0.32],
-  [0.2, 0.58],
-  [0.3, 0.78],
-  [0.42, 0.93],
-  [0.55, 1],
-  [0.68, 0.99],
-  [0.82, 0.92],
-  [1, 0.78],
-];
-// Along and across: where the cabin and the cockpit are, and how high.
-const CABIN = [
-  [0.3, 0],
-  [0.37, 0.55],
-  [0.46, 0.88],
-  [0.6, 1],
-  [0.612, 0],
-];
-const COCKPIT = [
-  [0.65, 0],
-  [0.66, 1],
-  [0.93, 1],
-  [0.94, 0],
-];
+// Across the deck: where the cabin and the cockpit are, and how high.
 const ACROSS_CABIN = [
   [0.44, 1],
   [0.54, 0],
@@ -69,10 +49,6 @@ const ACROSS_COCKPIT = [
   [0.72, 0],
 ];
 // The deck has an edge exactly where something begins.
-const ALONG_DECK = [
-  ...[0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.25, 0.3, 0.335, 0.37, 0.415, 0.46],
-  ...[0.53, 0.6, 0.612, 0.65, 0.66, 0.72, 0.79, 0.86, 0.93, 0.94, 0.97, 1],
-];
 const HALF_DECK = [0.15, 0.28, 0.31, 0.44, 0.54, 0.58, 0.61, 0.68, 0.72, 0.86];
 const ACROSS_DECK = [
   -1,
@@ -82,212 +58,111 @@ const ACROSS_DECK = [
   1,
 ];
 
-const steps = (count) =>
-  Array.from({ length: count + 1 }, (_, index) => index / count);
-
-// A smooth line through the table, without the corners of straight pieces.
-const smooth = (table, place) => {
-  const width = 0.05;
-  const near = [-1, -0.5, 0, 0.5, 1].map((side) =>
-    interpolate(table, clamp(place + side * width, 0, 1))
-  );
-  const even = near.reduce((sum, value) => sum + value, 0) / near.length;
-  return mix(interpolate(table, place), even, smoothstep(0, 0.1, place));
-};
-
-// Collects triangles.
-export const createMesh = () => {
-  const vertices = [];
-  const indices = [];
-  const count = () => vertices.length / VERTEX_SIZE;
-
-  // A surface through a grid of places; the color can differ by place.
-  const surface = (rows, color, look) => {
-    const first = count();
-    const [height, width] = [rows.length, rows[0].length];
-    rows.forEach((row, v) =>
-      row.forEach((place, u) => {
-        const along = subtract(
-          row[Math.min(u + 1, width - 1)],
-          row[Math.max(u - 1, 0)]
-        );
-        const up = subtract(
-          rows[Math.min(v + 1, height - 1)][u],
-          rows[Math.max(v - 1, 0)][u]
-        );
-        const shade = typeof color === "function" ? color(v, u) : color;
-        vertices.push(...place, ...normalize(cross(along, up)), ...shade, look);
-      })
-    );
-    for (let v = 0; v < height - 1; v++) {
-      for (let u = 0; u < width - 1; u++) {
-        const a = first + v * width + u;
-        const b = a + width;
-        indices.push(a, a + 1, b, a + 1, b + 1, b);
-      }
-    }
-  };
-
-  // A round bar, which can become thinner.
-  const bar = (from, to, radius, color, { end = radius, flat = 1 } = {}) => {
-    const axis = normalize(subtract(to, from));
-    const aside = normalize(
-      cross(axis, Math.abs(axis[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0])
-    );
-    const over = cross(axis, aside);
-    const ring = (place, size) =>
-      steps(8).map((part) => {
-        const [x, y] = [
-          Math.cos(part * CIRCLE) * size,
-          Math.sin(part * CIRCLE) * size * flat,
-        ];
-        return place.map((value, i) => value + aside[i] * x + over[i] * y);
-      });
-    surface([ring(from, radius), ring(to, end)], color, LOOK.smooth);
-  };
-
-  const ball = (center, [wide, high, deep], color, look = LOOK.smooth) =>
-    surface(
-      steps(8).map((v) =>
-        steps(12).map((u) => {
-          const [side, up] = [u * CIRCLE, (v - 0.5) * Math.PI];
-          return [
-            center[0] + Math.cos(up) * Math.cos(side) * wide,
-            center[1] + Math.sin(up) * high,
-            center[2] + Math.cos(up) * Math.sin(side) * deep,
-          ];
-        })
-      ),
-      color,
-      look
-    );
-
-  return {
-    surface,
-    bar,
-    ball,
-    build: () => ({
-      vertices: new Float32Array(vertices),
-      indices: new Uint32Array(indices),
-    }),
-  };
-};
-
-// Everything which follows from the dimensions.
-export const planYacht = (design) => {
-  const { length, waterline, beam, draft, displacement } = design;
+// Everything which follows from the dimensions and the shape.
+export const planYacht = ({ design, shape }) => {
+  const { length, beam, draft } = design;
   const scale = length / USUAL_LENGTH;
-  const floating = Math.min(waterline, length);
-  const freeboard = 1.02 * Math.min(scale, 1.9) ** 0.8;
-  // The body has to push away as much water as the yacht weighs.
-  const body = clamp(
-    (displacement * 0.9) / (WATER_DENSITY * 0.4 * floating * beam * 0.8),
-    0.12,
-    0.55 * draft
+  const ruler = createRuler(length);
+  const lines = createLines({ length, beam, draft, shape });
+  const foot = ruler.along(shape.mast);
+  const freeboard = lines.sheer(lines.onDeck(shape.mast));
+  const boom = Math.max(
+    ruler.up(shape.boom_height),
+    freeboard + 0.2 * Math.min(scale, 1)
   );
-  const mast = -0.5 * length + 0.4 * length;
-  const boom = freeboard + 0.42 * scale + 1.05 * Math.min(scale, 1.5);
+  const tack = lines.sheer(0) + 0.2 * scale;
   const top = Math.max(
     design.sensor_height - 0.4,
     freeboard + 3,
-    boom + 2 * scale
+    boom + 2 * scale,
+    tack + 2
   );
-  const head = top - 0.25;
-  const bow = -0.5 * length + 0.15 * scale;
-  const hounds = mix(freeboard, top, 0.9);
-  // The wanted area decides how long the feet of the sails are.
-  const space = 0.5 * length - mast;
-  const usual = [0.46 * length, 1.3 * (mast - bow)];
-  const area =
-    0.58 * (head - boom) * usual[0] + 0.5 * (hounds - freeboard) * usual[1];
-  const factor = clamp(design.sail_area / area, 0.5, 1.5);
+  const head = top - 0.3;
+  const bow = -0.5 * length + 0.03 * scale;
+  const hounds = Math.max(mix(freeboard, top, shape.forestay / 100), tack + 1);
+  const main = Math.min(
+    ruler.up(shape.boom_length),
+    (0.5 * length - foot) * 0.92
+  );
+  // The jib gets the rest of the sail area, as far as that fits.
+  const rest = design.sail_area - 0.577 * (head - boom) * main;
+  const jib = clamp(
+    rest / (0.488 * (hounds - freeboard)),
+    0.5 * (foot - bow),
+    1.6 * (foot - bow)
+  );
+  const rake = Math.tan(shape.mast_rake * RADIANS);
   return {
     length,
     beam,
     draft,
+    waterline: Math.min(design.waterline, length),
+    shape,
+    lines,
     scale,
-    waterline: floating,
     freeboard,
-    body,
-    mast: { z: mast, top, hounds, radius: 0.075 * scale },
-    main: {
-      foot: Math.min(usual[0] * factor, space * 0.97),
-      tack: boom,
-      head,
+    hasTiller: design.helm !== "wheel",
+    mast: {
+      top,
+      hounds,
+      radius: 0.075 * scale,
+      at: (y) => foot + rake * (y - freeboard),
     },
-    jib: { foot: usual[1] * factor, tack: freeboard + 0.25 * scale, bow },
-    rudder: [0, 0, 0.41 * floating],
+    main: { foot: main, tack: boom, head },
+    jib: { foot: jib, tack, bow },
+    rudder: [0, 0, ruler.along(shape.rudder_stock)],
   };
 };
 
-// The lines of the hull: a place on the side, from the bow to the stern and from the keel
-// to the deck.
-const createLines = (plan) => {
-  const { length, waterline, beam, freeboard, body } = plan;
-  const over = length - waterline;
-  const sheer = (along) =>
-    freeboard * (1.2 - 0.38 * along + 0.16 * (along - 0.6) ** 2);
-  const bottom = (along) =>
-    -body * Math.max(0, 1 - Math.abs(1.9 * along - 0.97) ** 2.3) +
-    0.22 * freeboard * smoothstep(0.9, 1, along);
-  const place = (along, up) => {
-    const turned = (up * Math.PI) / 2;
-    const width = (beam / 2) * smooth(WIDTH, along);
-    const y = mix(
-      bottom(along),
-      sheer(along),
-      (1 - Math.cos(turned)) ** (1.05 + 0.5 * (1 - along) ** 2)
+const createDeck = ({ shape, lines, length, scale: size }) => {
+  const scale = Math.min(size, 1.8);
+  const edge = 1;
+  // Outside its table, there is no cabin.
+  const { cabin: table } = shape;
+  const cabin = table.length
+    ? [[table[0][0] - 0.01, 0], ...table, [table.at(-1)[0] + 0.01, 0]]
+    : [[0, 0]];
+  const [from, to] = [shape.cockpit_start, shape.cockpit_end];
+  const cockpit = [
+    [from, 0],
+    [Math.min(from + edge, (from + to) / 2), 1],
+    [Math.max(to - edge, (from + to) / 2 + 0.01), 1],
+    [to, 0],
+  ];
+  const last = 100 - Math.max(shape.transom, 0);
+  const high = (along, across) => {
+    const [, y] = lines.place(along, 1);
+    const wide = Math.abs(across);
+    return (
+      y +
+      0.05 * (1 - across ** 2) * scale +
+      (interpolate(cabin, along * last) / 100) *
+        length *
+        interpolate(ACROSS_CABIN, wide) +
+      interpolate(cockpit, along * last) *
+        interpolate(ACROSS_COCKPIT, wide) *
+        scale
     );
-    // The bow leans forward a little, and so does the stern.
-    const rise = clamp(y / freeboard, -1, 1.2);
-    const first = -0.5 * length + 0.42 * over * (1 - rise);
-    const last = 0.5 * length - 0.3 * over * (1 - rise);
-    return [
-      width * Math.sin(turned) ** mix(1.25, 0.8, smoothstep(0, 0.45, along)),
-      y,
-      mix(first, last, along),
-    ];
   };
-  return { place, sheer };
+  const at = (along, across) => {
+    const [width, , z] = lines.place(along, 1);
+    return [width * across, high(along, across), z];
+  };
+  const edges = [...cabin, ...cockpit].map(([place]) => lines.onDeck(place));
+  const rows = [...new Set([...steps(20), 0.02, 0.98, ...edges])].sort(
+    (a, b) => a - b
+  );
+  const well = cockpit.slice(1, 3).map(([place]) => lines.onDeck(place));
+  // A place in the cockpit, from its front to its back.
+  const inCockpit = (part, across) => at(mix(...well, part), across);
+  return { at, rows, well, inCockpit };
 };
 
-const mirror = ([x, y, z]) => [-x, y, z];
-
-const addHull = (mesh, lines) => {
-  const along = steps(44);
-  const up = steps(18);
-  const side = along.map((a) => up.map((b) => lines.place(a, b)));
-  mesh.surface(side, WHITE, LOOK.hull);
-  mesh.surface(
-    side.map((row) => row.map(mirror)),
-    WHITE,
-    LOOK.hull
+const addDeck = (mesh, { shape, lines }, { at, rows, well }) => {
+  const grid = rows.map((along) =>
+    ACROSS_DECK.map((across) => at(along, across))
   );
-  mesh.surface(
-    side.at(-1).map((place) => [mirror(place), place]),
-    WHITE,
-    LOOK.hull
-  );
-};
-
-const createDeck = (plan, lines) => (along, across) => {
-  const [width, y, z] = lines.place(along, 1);
-  const size = Math.abs(across);
-  const scale = Math.min(plan.scale, 1.8);
-  const cabin =
-    0.44 * interpolate(CABIN, along) * interpolate(ACROSS_CABIN, size);
-  const cockpit =
-    interpolate(COCKPIT, along) * interpolate(ACROSS_COCKPIT, size);
-  const round = 0.05 * (1 - across ** 2);
-  return [width * across, y + (round + cabin + cockpit) * scale, z];
-};
-
-const addDeck = (mesh, deck) => {
-  const grid = ALONG_DECK.map((along) =>
-    ACROSS_DECK.map((across) => deck(along, across))
-  );
-  const split = ALONG_DECK.indexOf(0.66);
-  const end = ALONG_DECK.indexOf(0.93);
+  const [split, end] = well.map((along) => rows.indexOf(along));
   mesh.surface(grid.slice(0, split + 1), DECK, LOOK.flat);
   const inside = (u) => Math.abs(ACROSS_DECK[u]) < 0.6;
   mesh.surface(
@@ -296,97 +171,67 @@ const addDeck = (mesh, deck) => {
     LOOK.teak
   );
   mesh.surface(grid.slice(end), DECK, LOOK.flat);
-  // The windows, just outside the sides of the cabin.
+  // The windows in each side of the cabin, just outside it.
   for (const side of [-1, 1]) {
-    mesh.surface(
-      [0.43, 0.46, 0.5, 0.54, 0.575].map((along) =>
-        [0.3, 0.74].map((high) => {
-          const [low, over] = [0.54, 0.44].map((u) => deck(along, side * u));
-          const place = mix3(low, over, high);
-          return [place[0] + side * 0.012, place[1] + 0.006, place[2]];
-        })
-      ),
-      DARK,
-      LOOK.glass
-    );
+    for (const edges of shape.windows) {
+      const [from, to] = edges.map(lines.onDeck);
+      mesh.surface(
+        steps(4).map((part) =>
+          [0.34, 0.74].map((high) => {
+            const along = mix(from, to, part);
+            const [low, over] = [0.54, 0.44].map((u) => at(along, side * u));
+            const place = mix3(low, over, high);
+            return [place[0] + side * 0.012, place[1] + 0.006, place[2]];
+          })
+        ),
+        DARK,
+        LOOK.glass
+      );
+    }
   }
 };
 
-// A fin with the section of a wing.
-const addFin = (mesh, root, tip, thickness, color) => {
-  const section = ([y, front, back], part) =>
-    steps(20).map((around) => {
-      const along = (1 - Math.cos(around * CIRCLE)) / 2;
-      const side = around < 0.5 ? 1 : -1;
-      const wide =
-        side * thickness * part * 2.6 * Math.sqrt(along) * (1 - along);
-      return [wide, y, mix(front, back, along)];
-    });
-  mesh.surface(
-    steps(8).map((down) => section(mix3(root, tip, down), 1 - 0.3 * down)),
-    color,
-    LOOK.smooth
-  );
-  mesh.surface([section(tip, 0.7), section(tip, 0)], color, LOOK.smooth);
-};
-
-const addKeel = (mesh, plan) => {
-  const { waterline, draft, body, scale } = plan;
-  const middle = -0.02 * waterline;
-  const root = [
-    -0.7 * body,
-    middle - 0.1 * waterline,
-    middle + 0.1 * waterline,
-  ];
-  const tip = [-draft, middle - 0.035 * waterline, middle + 0.11 * waterline];
-  addFin(mesh, root, tip, 0.13 * scale, BELOW);
-  // Most of the weight is low.
-  mesh.ball(
-    [0, -draft + 0.14 * scale, middle + 0.045 * waterline],
-    [0.19 * scale, 0.14 * scale, 0.105 * waterline],
-    BELOW
-  );
-};
-
-const addRigging = (mesh, plan, deck) => {
-  const { mast, freeboard, scale, length, jib } = plan;
-  const foot = deck(0.4, 0)[1];
+const addRigging = (mesh, plan, { at }) => {
+  const { mast, scale, jib, shape, lines } = plan;
+  const step = lines.onDeck(shape.mast);
+  const foot = at(step, 0)[1];
   const wire = 0.009 * scale;
-  mesh.bar([0, foot, mast.z], [0, plan.mast.top, mast.z], mast.radius, METAL, {
+  const on = (y) => [0, y, mast.at(y)];
+  const onMast = (percent) => mix(plan.freeboard, mast.top, percent / 100);
+  const spreaders = shape.spreaders.map(([high, wide]) => [onMast(high), wide]);
+  const lowest = spreaders[0]?.[0] ?? onMast(50);
+  const highest = Math.max(mast.hounds, spreaders.at(-1)?.[0] ?? 0);
+  mesh.bar(on(foot), on(mast.top), mast.radius, METAL, {
     end: mast.radius * 0.6,
     flat: 1.5,
   });
-  mesh.bar([0, jib.tack, jib.bow], [0, mast.hounds, mast.z], wire, METAL);
-  mesh.bar(
-    [0, mast.top, mast.z],
-    [0, freeboard * 0.95, 0.49 * length],
-    wire,
-    METAL
-  );
+  mesh.bar([0, jib.tack, jib.bow], on(mast.hounds), wire, METAL);
+  mesh.bar(on(mast.top), at(0.995, 0), wire, METAL);
   for (const side of [-1, 1]) {
-    const plate = deck(0.43, side * 0.95);
+    const plate = at(Math.min(step + 0.03, 1), side * 0.95);
     let below = plate;
-    for (const [part, wide] of [
-      [0.36, 0.3],
-      [0.68, 0.22],
-    ]) {
-      const y = mix(foot, mast.hounds, part);
-      const tip = [side * wide * plan.beam, y, mast.z + 0.25 * scale];
-      mesh.bar([0, y, mast.z], tip, 0.028 * scale, METAL);
+    // The spreaders point aft a little.
+    for (const [y, wide] of spreaders) {
+      const tip = [
+        (side * wide * plan.beam) / 100,
+        y,
+        mast.at(y) + 0.25 * scale,
+      ];
+      mesh.bar(on(y), tip, 0.028 * scale, METAL);
       mesh.bar(below, tip, wire, METAL);
       below = tip;
     }
-    mesh.bar(below, [0, mast.hounds, mast.z], wire, METAL);
-    mesh.bar(plate, [0, mix(foot, mast.hounds, 0.36), mast.z], wire, METAL);
+    mesh.bar(below, on(highest), wire, METAL);
+    mesh.bar(plate, on(lowest), wire, METAL);
   }
 };
 
-const addRails = (mesh, plan, deck) => {
+const addRails = (mesh, plan, { at }) => {
   const high = 0.6 * Math.min(plan.scale, 1.15);
   const over = ([x, y, z], part) => [x, y + high * part, z];
   for (const side of [-1, 1]) {
     const posts = [0.03, 0.14, 0.28, 0.43, 0.58, 0.73, 0.87, 0.985].map(
-      (along) => deck(along, side * 0.97)
+      (along) => at(along, side * 0.97)
     );
     for (const post of posts) mesh.bar(post, over(post, 1), 0.013, METAL);
     for (const part of [0.5, 1]) {
@@ -401,17 +246,21 @@ const addRails = (mesh, plan, deck) => {
       }
     }
   }
-  const [port, starboard] = [-0.97, 0.97].map((side) => deck(0.03, side));
+  const [port, starboard] = [-0.97, 0.97].map((side) => at(0.03, side));
   const front = [0, port[1] + high, port[2] - 0.3 * plan.scale];
   mesh.bar(over(port, 1), front, 0.013, METAL);
   mesh.bar(over(starboard, 1), front, 0.013, METAL);
 };
 
-const addCrew = (mesh, plan, deck) => {
+const crewSize = (plan) => clamp(plan.scale, 0.75, 1.15);
+
+const planWheel = (plan, deck) => {
   const size = Math.min(plan.scale, 1.15);
-  const [, sole, z] = deck(0.83, 0);
-  const radius = 0.5 * size;
-  const hub = [0, sole + 0.95 * size, z];
+  const [, sole, z] = deck.inCockpit(0.64, 0);
+  return { size, sole, z, radius: 0.5 * size, hub: [0, sole + 0.95 * size, z] };
+};
+
+const addWheel = (mesh, { size, sole, z, radius, hub }) => {
   const rim = steps(24).map((part) => [
     Math.cos(part * CIRCLE) * radius,
     hub[1] + Math.sin(part * CIRCLE) * radius,
@@ -422,7 +271,10 @@ const addCrew = (mesh, plan, deck) => {
     if (index % 4 === 0) mesh.bar(hub, rim[index], 0.008, METAL);
   }
   mesh.bar([0, sole, z - 0.12], [0, hub[1], z - 0.12], 0.08 * size, WHITE);
-  // The helmsman fits below the boom; on a small boat nobody can stand there.
+};
+
+// The helmsman at the wheel fits below the boom; on a small boat nobody can stand there.
+const addStanding = (mesh, plan, { sole, z, hub, radius, size }) => {
   const tall = Math.min(1, (plan.main.tack - 0.15 - sole) / 1.84);
   if (tall < 0.8) return;
   const body = z + 0.42 * size;
@@ -440,52 +292,140 @@ const addCrew = (mesh, plan, deck) => {
     );
   }
   mesh.ball(at(0, 1.17), [0.23, 0.36 * tall, 0.16], JACKET);
-  mesh.ball(at(0, 1.66), [0.1, 0.13, 0.11], [0.72, 0.5, 0.38]);
+  mesh.ball(at(0, 1.66), [0.1, 0.13, 0.11], SKIN);
   mesh.ball(at(0, 1.73), [0.11, 0.08, 0.12], CANVAS);
+};
+
+// Where the helmsman with a tiller holds its extension, from the place where he sits on
+// the starboard side.
+const HAND = [-0.28, 0.22, -0.3];
+
+const addSitting = (mesh, size) => {
+  const at = (...place) => place.map((value) => value * size);
+  for (const aft of [-0.1, 0.1]) {
+    const knee = at(-0.42, 0.03, aft - 0.1);
+    mesh.bar(at(0, 0.06, aft), knee, 0.095 * size, CANVAS, {
+      end: 0.07 * size,
+    });
+    mesh.bar(knee, at(-0.47, -0.4, aft - 0.08), 0.07 * size, CANVAS, {
+      end: 0.05 * size,
+    });
+  }
+  mesh.ball(at(0.03, 0.36, 0), at(0.17, 0.35, 0.22), JACKET);
+  mesh.bar(at(0, 0.56, -0.18), at(...HAND), 0.055 * size, JACKET, {
+    end: 0.045 * size,
+  });
+  mesh.bar(at(0.06, 0.56, 0.2), at(-0.1, 0.16, 0.36), 0.055 * size, JACKET, {
+    end: 0.045 * size,
+  });
+  mesh.ball(at(0, 0.84, -0.02), at(0.11, 0.13, 0.1), SKIN);
+  mesh.ball(at(0, 0.91, -0.02), at(0.12, 0.08, 0.11), CANVAS);
+};
+
+// Everything between the crew and the rudder, which depends on how the boat is steered.
+const planHelm = (plan, deck) => {
+  const { scale, rudder, main, mast } = plan;
+  const aft = plan.lines.onDeck(plan.shape.rudder_stock);
+  const head = deck.at(aft, 0);
+  const tip = [0, head[1] + 0.3 * scale, rudder[2] - 1.15 * scale];
+  // The mainsheet goes down just ahead of the tiller, or behind the wheel.
+  const sheet = deck.inCockpit(plan.hasTiller ? 0.25 : 0.95, 0);
+  const size = crewSize(plan);
+  const seat = (side) => {
+    const [x, y, z] = deck.inCockpit(0.61, 0.66 * side);
+    return [x, y + 0.1 * size, z];
+  };
+  // The parts which hang between two others, and where the crew is.
+  const follow = ({ side, rudder: angle, main: open, activity }) => {
+    const moving = [];
+    const gooseneck = [0, 0, mast.at(main.tack)];
+    const end = Math.min(sheet[2], gooseneck[2] + main.foot);
+    const block = transform(swing(gooseneck, side * open), [
+      0,
+      main.tack - 0.13 * scale,
+      end,
+    ]);
+    moving.push(["rope", span(sheet, block)]);
+    if (activity !== "sailing" && activity !== "motoring") return moving;
+    if (!plan.hasTiller) return [...moving, ["crew", null]];
+    // The helmsman sits on the high side: the sails are on the other one.
+    const where = -side;
+    const mirror = where < 0 ? -1 : 1;
+    const at = mirrored(seat(where), mirror);
+    const hand = transform(
+      at,
+      HAND.map((value) => value * size)
+    );
+    const held = transform(swing(rudder, angle), tip);
+    return [...moving, ["crew", at], ["extension", span(held, hand)]];
+  };
+  return { head, tip, size, follow };
 };
 
 // The parts of the yacht; those which move are apart.
 export const buildYacht = (plan) => {
-  const lines = createLines(plan);
-  const deck = createDeck(plan, lines);
-  const { main, jib, mast, scale, rudder, draft, waterline } = plan;
+  const { lines } = plan;
+  const deck = createDeck(plan);
+  const helm = planHelm(plan, deck);
+  const { main, jib, mast, scale, rudder } = plan;
+  const neck = mast.at(main.tack);
+  const top = mast.at(mast.top);
   const part = (draw) => {
     const mesh = createMesh();
     draw(mesh);
     return mesh.build();
   };
+  const wheel = planWheel(plan, deck);
   return {
+    follow: helm.follow,
     fixed: part((mesh) => {
-      addHull(mesh, lines);
-      addDeck(mesh, deck);
-      addKeel(mesh, plan);
+      addHull(mesh, plan, lines);
+      addDeck(mesh, plan, deck);
+      addKeel(mesh, plan, lines);
+      addPropeller(mesh, plan, lines);
       addRigging(mesh, plan, deck);
       addRails(mesh, plan, deck);
-      addCrew(mesh, plan, deck);
+      if (!plan.hasTiller) addWheel(mesh, wheel);
     }),
+    // The tiller is fixed to the stock, so it turns with the rudder.
     rudder: part((mesh) => {
-      const width = 0.055 * waterline;
-      addFin(
-        mesh,
-        [0.02, rudder[2] - 0.25 * width, rudder[2] + 0.75 * width],
-        [-0.78 * draft, rudder[2] - 0.15 * width, rudder[2] + 0.45 * width],
-        0.07 * scale,
-        BELOW
-      );
-    }),
-    boom: part((mesh) =>
+      addRudder(mesh, plan, lines);
+      if (!plan.hasTiller) return;
+      const stock = [0, helm.head[1] + 0.16 * scale, rudder[2]];
       mesh.bar(
-        [0, main.tack - 0.06, mast.z + mast.radius],
-        [0, main.tack - 0.06, mast.z + main.foot + 0.1],
+        [0, helm.head[1] - 0.1 * scale, rudder[2]],
+        stock,
+        0.05 * scale,
+        METAL
+      );
+      mesh.bar(stock, helm.tip, 0.032 * scale, TEAK, { end: 0.02 * scale });
+    }),
+    crew: part((mesh) => {
+      if (plan.hasTiller) addSitting(mesh, helm.size);
+      else addStanding(mesh, plan, wheel);
+    }),
+    rope: part((mesh) => mesh.bar([0, 0, 0], [0, 0, 1], 0.016 * scale, DECK)),
+    extension: part((mesh) => mesh.bar([0, 0, 0], [0, 0, 1], 0.012, DARK)),
+    boom: part((mesh) => {
+      mesh.bar(
+        [0, main.tack - 0.06, neck + mast.radius],
+        [0, main.tack - 0.06, neck + main.foot + 0.1],
         0.065 * scale,
         METAL,
         { flat: 1.4 }
-      )
-    ),
+      );
+      // The vang.
+      mesh.bar(
+        [0, mix(plan.freeboard, main.tack, 0.3), neck + mast.radius],
+        [0, main.tack - 0.1, neck + 0.3 * main.foot],
+        0.025 * scale,
+        METAL
+      );
+    }),
     // The sails when nobody uses them: one on the boom, one around the stay.
     cover: part((mesh) =>
       mesh.ball(
-        [0, main.tack + 0.12 * scale, mast.z + main.foot * 0.5],
+        [0, main.tack + 0.12 * scale, neck + main.foot * 0.5],
         [0.14 * scale, 0.2 * scale, main.foot * 0.5],
         CANVAS
       )
@@ -493,7 +433,7 @@ export const buildYacht = (plan) => {
     roll: part((mesh) =>
       mesh.bar(
         [0, jib.tack + 0.1, jib.bow + 0.02],
-        [0, mast.hounds - 0.6, mast.z - 0.12],
+        [0, mast.hounds - 0.6, mast.at(mast.hounds) - 0.12],
         0.085 * scale,
         CANVAS,
         { end: 0.04 * scale }
@@ -511,12 +451,12 @@ export const buildYacht = (plan) => {
       mesh.surface(
         [
           [
-            [0, mast.top + 0.22, mast.z - 0.25 * scale],
-            [0, mast.top + 0.22, mast.z + 0.35 * scale],
+            [0, mast.top + 0.22, top - 0.25 * scale],
+            [0, mast.top + 0.22, top + 0.35 * scale],
           ],
           [
-            [0, mast.top + 0.18, mast.z - 0.25 * scale],
-            [0, mast.top + 0.08, mast.z + 0.35 * scale],
+            [0, mast.top + 0.18, top - 0.25 * scale],
+            [0, mast.top + 0.08, top + 0.35 * scale],
           ],
         ],
         JACKET,
@@ -528,16 +468,22 @@ export const buildYacht = (plan) => {
       [-0.12, lines.sheer(0) + 0.45, jib.bow],
       [0.12, lines.sheer(0) + 0.45, jib.bow],
       [0, lines.sheer(1) + 0.5, 0.49 * plan.length],
-      [0, mix(plan.freeboard, mast.top, 0.62), mast.z - 0.15],
-      [0, mast.top + 0.1, mast.z],
+      [
+        0,
+        mix(plan.freeboard, mast.top, 0.62),
+        mast.at(mix(plan.freeboard, mast.top, 0.62)) - 0.15,
+      ],
+      [0, mast.top + 0.1, top],
     ],
   };
 };
 
 // Which lights the boat shows at night, as the rules for vessels say. The bearing is that
-// of the viewer, from the bow.
+// of the viewer, from the bow. Under sail, a yacht shorter than 20 meters has its three
+// colors in one light at the top of the mast; that one is off when the engine runs.
 const SIDE = 112.5 * RADIANS;
-export const lightsOn = (activity, bearing) => {
+const LONG = 20;
+export const lightsOn = (activity, bearing, length) => {
   const [red, green, white] = [
     [1, 0.1, 0.06, 1],
     [0.1, 1, 0.35, 1],
@@ -547,6 +493,10 @@ export const lightsOn = (activity, bearing) => {
   if (activity === "anchored") return [none, none, none, none, white];
   if (activity === "moored") return [none, none, none, none, none];
   const isAhead = Math.abs(bearing) < SIDE;
+  if (activity === "sailing" && length < LONG) {
+    const side = bearing < 0 ? red : green;
+    return [none, none, none, none, isAhead ? side : white];
+  }
   return [
     isAhead && bearing <= 0 ? red : none,
     isAhead && bearing >= 0 ? green : none,

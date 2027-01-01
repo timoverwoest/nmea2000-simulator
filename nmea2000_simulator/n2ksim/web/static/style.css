@@ -272,6 +272,7 @@ select {
 
 .field input,
 .field select,
+.field textarea,
 #language,
 td input[type="number"] {
   min-block-size: var(--touch-target);
@@ -830,6 +831,42 @@ a {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
   gap: var(--ha-space-3);
+}
+
+.field textarea {
+  padding-block: var(--ha-space-2);
+  font-family: monospace;
+  resize: vertical;
+}
+
+.shape-drawing {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  align-items: center;
+  gap: var(--ha-space-2);
+}
+
+.shape-hull,
+.shape-fin,
+.shape-well {
+  fill: var(--primary-background-color);
+  stroke: var(--primary-text-color);
+  stroke-width: 0.3;
+}
+
+.shape-fin {
+  fill: var(--control-color);
+}
+
+.shape-line,
+.shape-water {
+  stroke: var(--primary-text-color);
+  stroke-width: 0.5;
+}
+
+.shape-water {
+  stroke: var(--primary-color);
+  stroke-width: 0.25;
 }
 
 .error-item {

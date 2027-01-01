@@ -56,7 +56,17 @@ def test_description_survives_a_round_trip():
         ({**EMPTY, "name": " "}, "name"),
         ({**EMPTY, "design": {"beam": 0}}, "beam must be between"),
         ({**EMPTY, "design": {"beam": True}}, "beam must be a number"),
+        ({**EMPTY, "design": {"helm": "oar"}}, "helm must be one of tiller, wheel"),
+        ({**EMPTY, "design": {"helm": ["tiller"]}}, "helm must be one of"),
         ({**EMPTY, "design": {"beam": math.nan}}, "beam must be between"),
+        ({**EMPTY, "shape": {"keel": 1}}, "keel must have 2 to 30 rows"),
+        ({**EMPTY, "shape": {"deck": [[0, 0]] * 31}}, "deck must have 2 to 30 rows"),
+        ({**EMPTY, "shape": {"deck": [[0, 0], [1]]}}, "row 2 must have 2 numbers"),
+        ({**EMPTY, "shape": {"deck": [[0, 0], [1, "2"]]}}, "row 2 must be a number"),
+        ({**EMPTY, "shape": {"deck": [[0, 0], [1, 101]]}}, "row 2 must be between"),
+        ({**EMPTY, "shape": {"deck": [[5, 0], [5, 9]]}}, "must rise"),
+        ({**EMPTY, "shape": {"windows": [[50, 40]]}}, "windows, row 1 ends before"),
+        ({**EMPTY, "shape": {"cockpit_end": 60}}, "the cockpit ends before"),
         ({**EMPTY, "errors": {"log": {"enabled": 1}}}, "enabled must be true"),
         ({**EMPTY, "errors": {"log": {"heel": "2"}}}, "heel must be a number"),
         ({**EMPTY, "errors": {"sonar": {}}}, "unknown: sonar"),
@@ -123,6 +133,23 @@ def test_heel_follows_from_weight_sails_and_wind():
     small = Design(sail_area=40)
     assert abs(heel(heavy, 12)) < abs(heel(design, 12))
     assert abs(heel(small, 12)) < abs(heel(design, 12))
+
+
+@pytest.mark.parametrize(
+    ("wind", "angle", "speed", "heel", "leeway"),
+    [
+        (12.61, 25.3, 5.57, 9.9, 3.31),
+        (17.06, 25.9, 6.27, 18.4, 4.08),
+        (21.0, 26.8, 6.42, 21.8, 4.44),
+        (29.41, 31.9, 6.53, 23.0, 5.44),
+    ],
+)
+def test_default_yacht_sails_as_its_designer_predicts(wind, angle, speed, heel, leeway):
+    design = Design()
+    found = design.heel(wind * KNOT, -math.radians(angle))
+    assert math.degrees(found) == pytest.approx(heel, abs=1.6)
+    slip = math.degrees(design.leeway(math.radians(heel), speed * KNOT))
+    assert slip == pytest.approx(leeway, abs=0.7)
 
 
 def test_leeway_grows_with_heel_and_shrinks_with_speed():
@@ -234,12 +261,12 @@ def test_mast_top_moves_against_the_bow():
     world.roll_rate, world.pitch_rate = 0, 0.05
     measured = sensors.wind(world)
     ahead = speed * math.cos(angle) - measured[0] * math.cos(measured[1])
-    assert ahead == pytest.approx(0.05 * 16.5)
+    assert ahead == pytest.approx(0.05 * Design().sensor_height)
     # It rolls to starboard: the mast top meets the wind from there.
     world.roll_rate, world.pitch_rate = 0.05, 0
     measured = sensors.wind(world)
     aside = measured[0] * math.sin(measured[1]) - speed * math.sin(angle)
-    assert aside == pytest.approx(0.05 * 16.5)
+    assert aside == pytest.approx(0.05 * Design().sensor_height)
 
 
 def test_another_scenario_gives_no_jolt():
@@ -271,7 +298,7 @@ def test_wind_gradient_adds_wind_at_the_masthead():
     world = World(yacht=yacht(wind_gradient={}), scenario=Scenario.MOORED)
     world.current_drift = 0
     more = sensors.wind(world)[0] / world.apparent_wind[0]
-    assert more == pytest.approx((16.5 / 10) ** 0.14)
+    assert more == pytest.approx((Design().sensor_height / 10) ** 0.14)
 
 
 def test_log_error_depends_on_heel_and_tack():
@@ -358,3 +385,24 @@ def test_noise_of_the_wind_sensor_is_random_around_the_real_wind():
     assert math.sqrt(sum(turn**2 for turn in turns) / len(turns)) == pytest.approx(
         2, rel=0.1
     )
+
+
+def test_yacht_from_an_older_version_gets_the_new_defaults_unless_changed():
+    design = {"length": 10.68, "waterline": 9.23, "beam": 3.45, "draft": 2.2}
+    design |= {"displacement": 5870, "sail_area": 77.4, "metacentric_height": 1.07}
+    design |= {"max_heel": 25, "leeway_factor": 9, "sensor_height": 16.5}
+    errors = {"log": {"enabled": True}}
+    untouched = Yacht.restore({**EMPTY, "design": design, "errors": errors})
+    assert untouched.design == Design()
+    assert untouched.errors.log.enabled
+    changed = Yacht.restore({**EMPTY, "design": {**design, "draft": 1.8}})
+    assert changed.design.sail_area == 77.4
+    assert changed.design.helm == "tiller"
+
+
+def test_only_another_yacht_borrows_the_shape():
+    assert not Yacht().has_borrowed_shape
+    assert not yacht({"sail_area": 70}).has_borrowed_shape
+    assert yacht({"length": 14}).has_borrowed_shape
+    own = {**EMPTY, "design": {"length": 14}, "shape": {"mast": 40}}
+    assert not Yacht(own).has_borrowed_shape

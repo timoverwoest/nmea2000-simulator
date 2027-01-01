@@ -71,8 +71,8 @@ const describe = ({ boat }) =>
   ].join(" · ");
 
 // Returns the element, and what the page calls: "update" with each new status, and "close".
-export const createScene = (design) => {
-  const plan = planYacht(design);
+export const createScene = (yacht) => {
+  const plan = planYacht(yacht);
   const parts = buildYacht(plan);
   const sails = createSails(plan);
   const sea = createSea();
@@ -147,8 +147,8 @@ export const createScene = (design) => {
   };
 
   const findLights = (model, bearing) => {
-    if (light.day > 0.45) return [];
-    return lightsOn(motion.now.activity, bearing)
+    if (!light.isDark) return [];
+    return lightsOn(motion.now.activity, bearing, plan.length)
       .map((tint, index) => tint && { place: parts.lights[index], tint })
       .filter(Boolean)
       .map(({ place, tint }) => ({ place: transform(model, place), tint }));
@@ -236,8 +236,9 @@ export const createScene = (design) => {
     const isSailing = state.hoist > 0.03;
     const movable = [
       ["rudder", swing(plan.rudder, state.rudder)],
-      ["boom", swing([0, 0, plan.mast.z], mainAngle)],
-      ["vane", swing([0, 0, plan.mast.z], -state.angle)],
+      ["boom", swing([0, 0, plan.mast.at(plan.main.tack)], mainAngle)],
+      ["vane", swing([0, 0, plan.mast.at(plan.mast.top)], -state.angle)],
+      ...parts.follow(state),
     ];
     if (!isSailing) movable.push(["cover", movable[1][1]]);
     if (state.hoist < 0.95) movable.push(["roll", null]);
@@ -346,7 +347,8 @@ export const createScene = (design) => {
         button("↻", t("scene_right"), () => camera.turnRight()),
         button("↑", t("scene_up"), () => camera.turnUp()),
         button("↓", t("scene_down"), () => camera.turnDown()),
-        button("⌂", t("scene_reset"), camera.reset)
+        button("⌂", t("scene_reset"), camera.reset),
+        button("≈", t("scene_below"), camera.dive)
       )
     ),
     values,
@@ -374,4 +376,4 @@ export const createScene = (design) => {
 
 // The yacht as the user described it.
 export const loadScene = async () =>
-  createScene((await request("GET", "yacht")).yacht.design);
+  createScene((await request("GET", "yacht")).yacht);

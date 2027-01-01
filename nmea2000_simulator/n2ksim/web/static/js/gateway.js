@@ -103,7 +103,6 @@ const createUdp = () =>
       type: "text",
       placeholder: "host:port, host:port",
       autocapitalize: "off",
-      spellcheck: false,
       onchange: () =>
         change({
           targets: targets.value
@@ -112,6 +111,7 @@ const createUdp = () =>
             .filter(Boolean),
         }),
     });
+    targets.spellcheck = false;
     return {
       element: field(t("udp_targets"), targets),
       update: (settings) => {

@@ -1,5 +1,7 @@
 // Tests of how the 3D view opens, draws, pauses, and closes. A small imitation of a browser
 // is enough for that; what the picture looks like, it cannot tell. See test_scene.py.
+import SHAPE from "../nmea2000_simulator/n2ksim/data/example_shape.json" with { type: "json" };
+
 const check = (condition, text) => {
   if (!condition) throw new Error(text);
 };
@@ -126,14 +128,15 @@ setGlobal("setInterval", () => 1);
 setGlobal("clearInterval", () => {});
 const design = {
   length: 10.68, waterline: 9.23, beam: 3.45, draft: 2.2, displacement: 5870,
-  sail_area: 77.4, sensor_height: 16.5,
+  sail_area: 78.5, sensor_height: 17.2, helm: "tiller",
 };
+const yacht = { design, shape: SHAPE };
 // The test decides when the server answers.
 let answer = null;
 setGlobal("fetch", (address) =>
   new Promise((resolve) => {
     const reply = (body) => resolve({ ok: true, json: async () => body });
-    if (address === "api/yacht") answer = () => reply({ yacht: { design } });
+    if (address === "api/yacht") answer = () => reply({ yacht });
     else reply([]);
   })
 );
@@ -169,7 +172,7 @@ const buttonOf = (element, text) =>
 const start = (mode = "works") => {
   Object.assign(graphics, { mode, pictures: 0, lost: 0 });
   frames.clear();
-  return createScene(design);
+  return createScene(yacht);
 };
 
 const tests = {

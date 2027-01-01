@@ -19,7 +19,7 @@ met `--dev`. Invoer en uitvoer zijn JSON; een fout geeft `{"error": "..."}`.
 | `PUT /api/boat` | de hele boot, in het formaat van het JSON-bestand |
 | `DELETE /api/boat` | de standaard voorbeeldboot |
 | `GET /api/boat/file` | de boot als bestand |
-| `GET /api/yacht` | het jacht, of het is gewijzigd, de grenzen, de polar als tabel, en helling en verlijering aan de wind |
+| `GET /api/yacht` | het jacht met zijn vorm in 3D, of het is gewijzigd, of het nog de vorm van het standaardjacht heeft, de grenzen, de polar als tabel, en helling en verlijering aan de wind |
 | `PUT /api/yacht` | het hele jacht, in het formaat van het JSON-bestand; zonder `polar` blijft de polar, `null` haalt hem weg |
 | `DELETE /api/yacht` | het standaardjacht zonder meetfouten; de polar blijft |
 | `GET /api/yacht/file` | het jacht met de polar als bestand |

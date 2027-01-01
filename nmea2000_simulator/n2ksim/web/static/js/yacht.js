@@ -7,6 +7,7 @@ import { closeDialog, field, h, setText, showDialog, toast } from "./dom.js";
 import { number, t } from "./i18n.js";
 import { cardTitle } from "./links.js";
 import { createPolar } from "./polar.js";
+import { createShape } from "./yacht-shape.js";
 
 const precise = (value) => `${number(value, 1)}°`;
 // The text, the tile, the value in it, how to show it, and whether it is a direction.
@@ -122,6 +123,24 @@ const createNumber = (label, { low, high, unit }, onchange) => {
   return { element, update };
 };
 
+const createSelect = (key, { choices }, onchange) => {
+  const select = h(
+    "select",
+    { onchange: () => onchange(select.value) },
+    choices.map((choice) =>
+      h("option", { value: choice }, t(`${key}_${choice}`))
+    )
+  );
+  const update = (value) => {
+    select.value = value;
+  };
+  return { element: field(t(key), select), update };
+};
+const createInput = (key, limit, onchange) =>
+  limit.choices
+    ? createSelect(key, limit, onchange)
+    : createNumber(t(key), limit, onchange);
+
 export const createYacht = () => {
   let data = null;
   let shownPolar = null;
@@ -165,6 +184,7 @@ export const createYacht = () => {
   });
   const designFields = h("div", { className: "numbers" });
   const design = new Map();
+  const shape = createShape(createInput, change);
   const errorList = h("div", { className: "errors" });
   const errors = new Map();
 
@@ -210,12 +230,13 @@ export const createYacht = () => {
   const build = () => {
     const { limits } = data;
     for (const [key, limit] of Object.entries(limits.design)) {
-      const input = createNumber(t(`design_${key}`), limit, (value) =>
-        change(({ design: all }) => ({ design: { ...all, [key]: value } }))
-      );
+      const set = (value) =>
+        change(({ design: all }) => ({ design: { ...all, [key]: value } }));
+      const input = createInput(`design_${key}`, limit, set);
       design.set(key, input);
       designFields.append(input.element);
     }
+    shape.build(limits.shape);
     for (const [key, limit] of Object.entries(limits.errors)) {
       const item = createError(key, limit);
       errors.set(key, item);
@@ -273,9 +294,11 @@ export const createYacht = () => {
     },
   });
 
-  const show = ({ yacht, changed, polar: table, upwind: points }) => {
+  const show = (answer) => {
+    const { yacht, changed, polar: table, upwind: points } = answer;
     if (document.activeElement !== type) type.value = yacht.name;
     for (const [key, input] of design) input.update(yacht.design[key]);
+    shape.show(yacht, answer.borrowed_shape);
     for (const [key, item] of errors) item.update(yacht.errors[key]);
     errorsOff.disabled = !Object.values(yacht.errors).some(
       (item) => item.enabled
@@ -326,6 +349,13 @@ export const createYacht = () => {
           upwind.element
         )
       )
+    ),
+    h(
+      "section",
+      { className: "card" },
+      cardTitle(t("yacht_shape"), "de-vorm-van-het-jacht"),
+      h("p", { className: "hint" }, t("yacht_shape_hint")),
+      shape.element
     ),
     h(
       "div",

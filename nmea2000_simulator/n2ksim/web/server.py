@@ -499,6 +499,7 @@ class WebServer:
             {
                 "yacht": world.yacht.data,
                 "changed": world.yacht.data != Yacht().data,
+                "borrowed_shape": world.yacht.has_borrowed_shape,
                 "limits": limits(),
                 "polar": polar_table(world),
                 "upwind": upwind(world),

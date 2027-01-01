@@ -8,7 +8,7 @@ import {
   smoothstep,
   turn,
 } from "./scene-math.js";
-import { LOOK, VERTEX_SIZE } from "./scene-yacht.js";
+import { LOOK, VERTEX_SIZE } from "./scene-mesh.js";
 
 const ROWS = 16;
 const COLUMNS = 12;
@@ -122,13 +122,12 @@ export const createSails = (plan) => {
   const update = ({ side, mainAngle, jibAngle, flap, reef, hoist, time }) => {
     const size = Math.max(0.01, reef * hoist);
     shape(places, {
-      luff: (up) => [
-        0,
-        mix(main.tack, mix(main.tack, main.head, size), up),
-        mast.z + mast.radius,
-      ],
+      luff: (up) => {
+        const y = mix(main.tack, mix(main.tack, main.head, size), up);
+        return [0, y, mast.at(y) + mast.radius];
+      },
       foot: main.foot * Math.min(1, 0.35 + 0.65 * size ** 0.5),
-      roach: 0.16,
+      roach: 0.09,
       belly: 0.13,
       twist: 11 * RADIANS,
       angle: mainAngle,
@@ -143,7 +142,7 @@ export const createSails = (plan) => {
       luff: (up) => [
         0,
         mix(jib.tack, mast.hounds, up * end),
-        mix(jib.bow, mast.z, up * end),
+        mix(jib.bow, mast.at(mast.hounds), up * end),
       ],
       foot: jib.foot * size,
       roach: -0.05,

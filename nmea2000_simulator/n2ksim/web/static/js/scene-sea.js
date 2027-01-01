@@ -211,5 +211,7 @@ export const describeLight = (sun) => {
         value * (1 - 0.35 * dusk) + [0.16, 0.06, 0][index] * dusk
     ),
     day,
+    // The lights are on from sunset to sunrise.
+    isDark: sun[1] < -0.015,
   };
 };
