@@ -4,8 +4,9 @@ import { CIRCLE, multiply } from "./scene-math.js";
 import { LONG_WAVES, WAVES } from "./scene-sea.js";
 
 const FAR = 4000;
-// Each drop: its place, its size, and its color.
-export const DROP_SIZE = 8;
+// Each drop: its place, its size, its color, its motion, and its look. The look is 0 for a
+// light, -1 for a drop, and from 1 to 2 for mist, which is different for each piece.
+export const DROP_SIZE = 12;
 export const MAX_DROPS = 700;
 const HEADER = `#version 300 es
 precision highp float;
@@ -202,23 +203,40 @@ void main() {
   float side = uHull.y * pow(sin(min(along, 0.58) / 0.58 * 1.5708), 0.8)
     * (1.0 - 0.3 * smoothstep(0.6, 1.0, along));
   float away = abs(q.x) - side;
+  // How much the boat has stirred up the water.
+  float stirred = 0.0;
   if (aft > -0.6) {
     float width = 0.12 + 0.05 * aft;
     float from = (away - 0.13 * max(aft, 0.0)) / width;
-    float line = exp(-from * from)
-      * exp(-max(aft, 0.0) * 0.11);
-    float skin = exp(-max(away, 0.0) * 5.0) * step(end, 0.0);
-    foam += strong * (1.3 * line + 0.8 * skin) * smoothstep(0.3, 0.6, grain + 0.14);
+    float line = exp(-from * from) * exp(-max(aft, 0.0) * 0.09);
+    float skin = exp(-max(away, 0.0) * 5.0) * (1.0 - smoothstep(-0.5, 0.5, end));
+    stirred = (line + 0.8 * skin) * smoothstep(-0.6, 0.5, aft);
   }
-  if (end > -0.4) {
-    float wide = uHull.y * 0.62 + 0.05 * end;
-    float wake = (1.0 - smoothstep(wide * 0.5, wide, abs(q.x)))
-      * exp(-max(end, 0.0) / (4.0 + 9.0 * speed));
-    foam += strong * wake * smoothstep(0.34, 0.66, grain + 0.16);
+  if (end > -1.5) {
+    // The wake: its edges are never straight, and it fades until the sea is as it was.
+    float wide = (uHull.y * 0.6 + 0.05 * end)
+      * (0.6 + 0.5 * noise(sea * 0.5, 256.0) + 0.5 * noise(sea * 2.0, 1024.0));
+    float wake = (1.0 - smoothstep(wide * 0.35, wide * 1.15, abs(q.x)))
+      * smoothstep(-1.5, 0.3, end) * exp(-max(end, 0.0) / (3.0 + 6.0 * speed));
+    stirred = max(stirred, wake);
+  }
+  stirred = clamp(stirred * strong, 0.0, 1.0);
+  // Foam tears into threads with holes between them, and the less there is, the more it is
+  // torn. From afar the finest grains would only flicker.
+  float froth = grain;
+  if (stirred > 0.01) {
+    float thread = 1.0 - abs(2.0 * noise(sea * 3.0 + 2.0 * grain, 1536.0) - 1.0);
+    float finest = mix(noise(sea * 20.0, 10240.0), 0.5, smoothstep(0.02, 0.1, pixel));
+    float torn = 0.4 * grain + 0.35 * thread + 0.25 * finest;
+    float hole = mix(0.82, 0.2, stirred);
+    foam += smoothstep(hole, hole + 0.24, torn);
+    froth = mix(grain, torn, smoothstep(0.01, 0.1, stirred));
+    // The air in the water makes it lighter around the foam.
+    light += vec3(0.02, 0.1, 0.1) * (0.1 + 0.9 * uDay) * stirred * (1.0 - mirror);
   }
   foam = clamp(foam, 0.0, 1.0);
   vec3 white = (uHorizon * 1.05 + uSunColor * (0.25 + 0.3 * max(uSun.y, 0.0)));
-  light = mix(light, white, foam * 0.9);
+  light = mix(light, white * (0.72 + 0.45 * froth), foam * 0.9);
   float solid = mix(0.86, 1.0, clamp(mirror * 1.5 + foam, 0.0, 1.0));
   if (below) {
     light = mix(deep() * 4.0, light, 0.35);
@@ -300,21 +318,66 @@ const DROP_VERTEX = `${HEADER}
 in vec3 aPlace;
 in float aSize;
 in vec4 aColor;
+in vec3 aMotion;
+in float aLook;
 uniform mat4 uCamera;
+uniform vec3 uRight, uUp;
 uniform float uPixels;
+out vec2 vAt;
 out vec4 vColor;
+flat out float vLook;
 void main() {
-  gl_Position = uCamera * vec4(aPlace, 1.0);
-  gl_PointSize = clamp(aSize * uPixels / gl_Position.w, 1.0, 64.0);
+  vec2 corner = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
+  float pixel = (uCamera * vec4(aPlace, 1.0)).w / uPixels;
+  float size = max(aSize, 0.6 * pixel);
+  vec2 across = vec2(1, 0);
+  float longer = 0.0;
+  vAt = corner;
   vColor = aColor;
+  vLook = aLook;
+  if (aLook < 0.0) {
+    // A drop is a line along its way; one which is smaller than a pixel is fainter.
+    vec2 way = vec2(dot(aMotion, uRight), dot(aMotion, uUp));
+    longer = 0.5 * length(way);
+    if (longer > 0.0001) across = normalize(way);
+    vColor.a *= clamp(aSize / size, 0.0, 1.0);
+  } else if (aLook < 0.5) {
+    // A light does not fill the picture when it is near.
+    size = min(size, 32.0 * pixel);
+  } else {
+    // Every piece of mist lies in another way.
+    float angle = aLook * ${CIRCLE};
+    across = vec2(cos(angle), sin(angle));
+  }
+  vec2 offset = across * corner.x * (size + longer)
+    + vec2(-across.y, across.x) * corner.y * size;
+  gl_Position = uCamera * vec4(aPlace + uRight * offset.x + uUp * offset.y, 1.0);
 }`;
 
-const DROP_FRAGMENT = `${HEADER}
+const DROP_FRAGMENT = `${HEADER}${LIGHT}${NOISE}
+in vec2 vAt;
 in vec4 vColor;
+flat in float vLook;
 out vec4 color;
 void main() {
-  float away = length(gl_PointCoord - 0.5) * 2.0;
-  color = vec4(vColor.rgb, vColor.a * (1.0 - smoothstep(0.1, 1.0, away)));
+  float away = length(vAt);
+  if (away > 1.0) discard;
+  float soft = 1.0 - smoothstep(0.1, 1.0, away);
+  if (vLook > -0.5 && vLook < 0.5) {
+    color = vec4(vColor.rgb, vColor.a * soft);
+    return;
+  }
+  // About the white of the foam.
+  vec3 white = uHorizon * 1.05 + uSunColor * (0.25 + 0.3 * max(uSun.y, 0.0));
+  if (vLook > 0.5) {
+    // Torn mist: holes which grow while it gets older, and fine grains.
+    vec2 at = vAt * 2.2 + vLook * 97.0;
+    float torn = 0.6 * noise(at, 512.0) + 0.4 * noise(at * 2.7, 512.0);
+    float grain = noise(at * 9.0, 2048.0);
+    float hole = mix(0.28, 0.5, vColor.z);
+    soft *= smoothstep(hole, hole + 0.3, torn) * (0.45 + 0.9 * grain);
+  }
+  color = vec4(film(white), clamp(vColor.a * soft, 0.0, 1.0));
 }`;
 
 const PROGRAMS = {
@@ -417,7 +480,7 @@ export const createRenderer = (canvas, parts, sails) => {
     return null;
   }
 
-  const createArray = (program, data, layout, indices, usage) => {
+  const createArray = (program, data, layout, indices, usage, each = 0) => {
     const array = gl.createVertexArray();
     gl.bindVertexArray(array);
     const buffer = gl.createBuffer();
@@ -436,6 +499,8 @@ export const createRenderer = (canvas, parts, sails) => {
         width * 4,
         start * 4
       );
+      // With "each", the values are for a whole shape and not for one corner.
+      gl.vertexAttribDivisor(place, each);
       start += size;
     }
     let order = null;
@@ -481,9 +546,12 @@ export const createRenderer = (canvas, parts, sails) => {
       ["aPlace", 3],
       ["aSize", 1],
       ["aColor", 4],
+      ["aMotion", 3],
+      ["aLook", 1],
     ],
     null,
-    gl.DYNAMIC_DRAW
+    gl.DYNAMIC_DRAW,
+    1
   );
   // A triangle which covers the picture needs no data.
   const nothing = gl.createVertexArray();
@@ -548,10 +616,10 @@ export const createRenderer = (canvas, parts, sails) => {
     drawArray(net);
     if (dropCount > 0) {
       gl.depthMask(false);
-      fill(drops, dropData);
+      fill(drops, dropData.subarray(0, dropCount * DROP_SIZE));
       programs.drops.use(values);
       gl.bindVertexArray(drops.array);
-      gl.drawArrays(gl.POINTS, 0, dropCount);
+      gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, dropCount);
       gl.depthMask(true);
     }
     gl.bindVertexArray(null);

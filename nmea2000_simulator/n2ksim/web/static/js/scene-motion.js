@@ -32,6 +32,7 @@ export const createMotion = () => {
       pitch: 0,
       roll: 0,
       sinking: 0,
+      settling: 0,
     };
   };
 
@@ -79,8 +80,15 @@ export const createMotion = () => {
     const roll = Math.atan2(port - starboard, 2 * wide) * 0.45;
     now.roll = towards(now.roll, roll, seconds, 0.6);
     if (seconds > 0) {
-      const down = (high - now.heave + (old - now.pitch) * far) / seconds;
-      now.sinking = towards(now.sinking, down, seconds, 0.1);
+      // How fast the bow and the stern come down.
+      const [fall, tip] = [high - now.heave, (old - now.pitch) * far];
+      now.sinking = towards(now.sinking, (fall + tip) / seconds, seconds, 0.1);
+      now.settling = towards(
+        now.settling,
+        (fall - tip) / seconds,
+        seconds,
+        0.1
+      );
     }
   };
 

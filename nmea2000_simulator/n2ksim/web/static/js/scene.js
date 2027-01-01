@@ -76,7 +76,7 @@ export const createScene = (yacht) => {
   const parts = buildYacht(plan);
   const sails = createSails(plan);
   const sea = createSea();
-  const spray = createSpray();
+  const spray = createSpray(plan);
   const motion = createMotion();
   const stillness = window.matchMedia("(prefers-reduced-motion: reduce)");
 
@@ -175,15 +175,15 @@ export const createScene = (yacht) => {
       spray.clear();
       return;
     }
-    const { heading, speed, sinking } = motion.now;
-    const bow = transform(model, [0, 0.05, -plan.waterline * 0.47]);
+    const { heading, speed, sinking, settling } = motion.now;
     const [s, c] = [Math.sin(heading), Math.cos(heading)];
     spray.step(seconds, {
-      bow: [bow[0], Math.max(0, sea.height(bow[0], bow[2])), bow[2]],
+      model,
+      level: sea.height,
       aside: [c, s],
       ahead: [s, -c],
       speed,
-      dive: sinking,
+      dive: [sinking, settling],
       wind: [
         -Math.sin(sea.windFrom) * sea.wind,
         Math.cos(sea.windFrom) * sea.wind,
@@ -243,11 +243,7 @@ export const createScene = (yacht) => {
     if (!isSailing) movable.push(["cover", movable[1][1]]);
     if (state.hoist < 0.95) movable.push(["roll", null]);
     if (state.activity === "anchored") movable.push(["chain", null]);
-    const white = 0.25 + 0.7 * light.day;
-    const dropCount = spray.write(
-      [white, white, white],
-      findLights(model, bearing)
-    );
+    const dropCount = spray.write(findLights(model, bearing));
     renderer.draw({
       model,
       movable,

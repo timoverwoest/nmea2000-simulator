@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.1 - 2027-01-01
+
+- **Echter buiswater.** Aan de boeg spat rafelig schuim met fijne druppels op, precies waar de romp het water raakt, en het
+  meest als de boeg in een golf valt. De zwevende witte bolletjes zijn weg.
+- **Echter water bij het achterschip.** Het kielzog en de boeggolf zijn geen egale witte banen meer, maar schuim dat steeds
+  verder openscheurt. Ook achter spat er water op als het achterschip in een golf zakt.
+
 ## 0.13.0 - 2027-01-01
 
 - **De vorm hoort nu bij het jacht.** De lijnen van romp, kiel, roer, kajuit en tuigage staan bij **Jacht**, met een tekening

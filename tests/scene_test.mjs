@@ -6,7 +6,7 @@ import { createMotion } from "../nmea2000_simulator/n2ksim/web/static/js/scene-m
 import { createSails, trim } from "../nmea2000_simulator/n2ksim/web/static/js/scene-sails.js";
 import { createSea, describeLight, describeSea, sunDirection } from "../nmea2000_simulator/n2ksim/web/static/js/scene-sea.js";
 import { createSpray } from "../nmea2000_simulator/n2ksim/web/static/js/scene-spray.js";
-import { MAX_DROPS } from "../nmea2000_simulator/n2ksim/web/static/js/scene-render.js";
+import { DROP_SIZE, MAX_DROPS } from "../nmea2000_simulator/n2ksim/web/static/js/scene-render.js";
 import SHAPE from "../nmea2000_simulator/n2ksim/data/example_shape.json" with { type: "json" };
 import { findProblem, outlines, parse } from "../nmea2000_simulator/n2ksim/web/static/js/shape-lines.js";
 import { foilRows } from "../nmea2000_simulator/n2ksim/web/static/js/scene-hull.js";
@@ -402,21 +402,82 @@ const tests = {
     check(motion.now.hoist === 0, "the sails are lowered");
   },
   "the spray stays within its memory": () => {
-    const spray = createSpray();
+    const spray = createSpray(planYacht({ design: FIRST, shape: SHAPE }));
     const force = {
-      bow: [0, 0, -5], aside: [1, 0], ahead: [0, -1], speed: 12, dive: 9,
-      wind: [20, 0], passing: [0, -12],
+      model: attitude(0, 0, 0, 0), level: () => 0, aside: [1, 0], ahead: [0, -1],
+      speed: 12, dive: [9, 9], wind: [20, 0], passing: [0, -12],
     };
     const lights = Array.from({ length: 5 }, () => ({ place: [0, 0, 0], tint: [1, 1, 1, 1] }));
     let most = 0;
     for (let frame = 0; frame < 900; frame++) {
       spray.step(1 / 60, force);
-      most = Math.max(most, spray.write([1, 1, 1], lights));
+      most = Math.max(most, spray.write(lights));
     }
     check(most > 50 && most <= MAX_DROPS, `drops: ${most}`);
     check(spray.data.every(Number.isFinite), "numbers");
     spray.clear();
-    check(spray.write([1, 1, 1], []) === 0, "cleared");
+    check(spray.write([]) === 0, "cleared");
+  },
+  "the spray comes from where the water meets the hull": () => {
+    const spraying = (change, frames = 1) => {
+      const spray = createSpray(planYacht({ design: FIRST, shape: SHAPE }));
+      for (let frame = 0; frame < frames; frame++) {
+        spray.step(1 / 60, {
+          model: attitude(0, 0, 0, 0), level: () => 0, aside: [1, 0], ahead: [0, -1],
+          speed: 3.5, dive: [1.5, 0], wind: [0, 0], passing: [0, -3.5], ...change,
+        });
+      }
+      const count = spray.write([]);
+      return Array.from({ length: count }, (_, index) =>
+        spray.data.slice(index * DROP_SIZE, index * DROP_SIZE + 3)
+      );
+    };
+    for (const heel of [0, 20 * RADIANS, -20 * RADIANS]) {
+      const places = spraying({ model: attitude(0, 0, 0, heel) });
+      check(places.length > 5, "a burst at the bow");
+      for (const [x, y, z] of places) {
+        check(Math.abs(x) < FIRST.beam / 2 && z < -2, `at the bow: ${x} ${z}`);
+        check(Math.abs(y) < 0.3, `at the water: ${y}`);
+      }
+    }
+    const aft = spraying({ dive: [0, 1.5] }, 10).filter(([, , z]) => z > 2);
+    check(aft.length > 5, "a burst at the stern");
+    // Also with the stern in a trough, where the water is lower than at the bow.
+    const counts = [0, -1].map((low) => {
+      const places = spraying({ dive: [0, 1.5], level: (x, z) => (z > 0 ? low : 0),
+        model: attitude(low / 2, 0, -low / FIRST.waterline, 0) }, 60);
+      return places.filter(([, , z]) => z > 2).length;
+    });
+    check(counts[1] > 0.5 * counts[0], `in a trough: ${counts}`);
+    check(spraying({ speed: 1 }, 60).length === 0, "nothing when the boat is slow");
+    check(spraying({ level: () => -5 }, 60).length === 0, "nothing above the water");
+  },
+  "the lights are drawn as round lights, also with a lot of spray": () => {
+    const spray = createSpray(planYacht({ design: FIRST, shape: SHAPE }));
+    const scene = {
+      model: attitude(0, 0, 0, 0), level: () => 0, aside: [1, 0], ahead: [0, -1],
+      speed: 12, dive: [9, 9], wind: [0, 0], passing: [0, -12],
+    };
+    for (let frame = 0; frame < 120; frame++) spray.step(1 / 60, scene);
+    const count = spray.write([{ place: [1, 2, 3], tint: [1, 0, 0, 1] }]);
+    const light = [...spray.data.slice((count - 1) * DROP_SIZE, count * DROP_SIZE)];
+    check(light.join() === "1,2,3,0.25,1,0,0,1,0,0,0,0", `light: ${light}`);
+  },
+  "the bow and the stern each come down in their own time": () => {
+    // The water sinks at one end only.
+    for (const [end, falls, rests] of [[-1, "sinking", "settling"], [1, "settling", "sinking"]]) {
+      const motion = createMotion();
+      motion.update(status({ heading: 0 }));
+      const plan = planYacht({ design: FIRST, shape: SHAPE });
+      let low = 0;
+      const sea = { height: (x, z) => (Math.sign(z) === end ? low : 0) };
+      for (let frame = 0; frame < 30; frame++) {
+        low -= 0.02;
+        motion.step(1 / 60, sea, plan);
+      }
+      check(motion.now[falls] > 0.2, `${falls}: ${motion.now[falls]}`);
+      check(motion.now[falls] > 2 * motion.now[rests], `${rests}: ${motion.now[rests]}`);
+    }
   },
   "the lights follow the rules": () => {
     const shown = (activity, degrees, length = 25) =>
