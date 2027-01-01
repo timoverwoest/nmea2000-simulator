@@ -162,6 +162,102 @@ def test_an_overload_names_the_pgns_which_miss_their_turn(bench):
     assert max(event.delay for event in bench.events) > 0.1
 
 
+def _flood(bench, seconds):
+    """Fill the bus with messages of the highest priority."""
+    end = bench.now + seconds
+    while bench.now < end:
+        bench.now += min(bench.simulator.advance(), 0.002)
+        for _ in range(5):
+            bench.bus.publish(Message(127250, 99, bytes(8), priority=0), "server")
+
+
+def test_what_waits_too_long_expires(bench):
+    bench.simulator.enable_many(None, enabled=False)
+    entry = bench.entry("127258:magneticVariation")
+    bench.simulator.update_entry(entry, {"enabled": True, "interval_ms": 1000})
+    bench.simulator.start()
+    _flood(bench, 20)
+    assert bench.count(127258) == 0
+    # Only the value which waits now has not expired.
+    assert entry.sent in {0, 1}
+    bench.events.clear()
+    bench.run(3)
+    delays = [event.delay for event in bench.events if event.message.pgn == 127258]
+    assert 2 <= len(delays) <= 4
+    assert max(delays) < 1.2
+
+
+def test_late_and_fresh_messages_keep_their_order(bench):
+    late = [Message(130000 + n, 1, bytes(8), priority=7) for n in range(5)]
+    fresh = [Message(130010 + n, 1, bytes(8), priority=6) for n in range(5)]
+    for message in late:
+        assert bench.bus.publish(message, buffer="late")
+    _flood(bench, 0.9)
+    for message in reversed(fresh):
+        assert bench.bus.publish(message, buffer="fresh")
+    _flood(bench, 0.2)
+    bench.events.clear()
+    bench.settle()
+    assert [e.message for e in bench.events if e.message.pgn >= 130000] == fresh
+
+
+def test_an_address_waits_as_long_as_it_takes(bench):
+    bench.simulator.start()
+    _flood(bench, 8)
+    bench.run(3)
+    assert bench.count(60928) == len(list(bench.simulator.devices))
+
+
+def test_a_server_which_slows_down_loses_nothing_on_a_busy_bus(bench):
+    bench.simulator.enable_many(None, enabled=False)
+    message = Message(127250, 99, bytes(8), priority=6)
+    own = Message(127251, 1, bytes(8), priority=2)
+    for _ in range(4000):
+        bench.now += 0.002
+        # The boat uses more than half of the bus.
+        for _ in range(2):
+            bench.bus.publish(own, buffer="own")
+        while bench.bus.has_room("gateway"):
+            bench.bus.publish(message, "server")
+        bench.bus.advance()
+    assert bench.count(127250) > 3000
+    assert bench.bus.refused == 0
+
+
+def test_an_expired_value_is_named_as_missing(bench):
+    entry = bench.entry("127258:magneticVariation")
+    bench.simulator.enable_many(None, enabled=False)
+    bench.simulator.update_entry(entry, {"enabled": True, "interval_ms": 4000})
+    bench.simulator.start()
+    _flood(bench, 6)
+    assert bench.simulator.skipping() == [entry]
+
+
+def test_an_expired_message_of_a_server_counts_as_refused(bench):
+    bench.simulator.enable_many(None, enabled=False)
+    losses = []
+    bench.bus.subscribe_to_losses(lambda *loss: losses.append(loss))
+    bench.bus.publish(Message(129029, 98, bytes(43), priority=7), "server")
+    for _ in range(3000):
+        bench.now += 0.002
+        for _ in range(5):
+            bench.bus.publish(Message(127250, 1, bytes(8), priority=0), buffer="own")
+        bench.bus.advance()
+    assert losses[0] == ("server", "gateway")
+    assert bench.bus.refused == 1
+    assert bench.count(129029) == 0
+
+
+def test_switching_off_while_waiting_is_no_loss(bench):
+    bench.simulator.enable_many(None, enabled=False)
+    bench.bus.publish(Message(129029, 1, bytes(43), priority=7), buffer="own")
+    _flood(bench, 0.5)
+    bench.bus.sending = False
+    _flood(bench, 1)
+    assert not bench.bus.is_waiting("own")
+    assert bench.bus.skipped == 0
+
+
 def test_the_lowest_identifier_goes_first(bench):
     long = Message(129029, 1, bytes(43), priority=6)
     for message in (long, Message(127250, 1, bytes(8), priority=2)):

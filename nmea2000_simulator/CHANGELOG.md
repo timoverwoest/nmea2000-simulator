@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.0 - 2027-01-01
+
+- **Startpositie kiezen op de kaart.** Kies op het tabblad **Kaart** het bootje en tik op de plek waar de boot begint. Vaart
+  hij naar een waypoint, dan blijft dat staan.
+- **Opgelost: oude waarden na een overbelasting.** Was de bus lang vol, dan kwam een bericht met lage prioriteit soms na
+  meer dan een minuut alsnog door. Nu vervalt een waarde die langer dan een seconde wacht, en een bericht van een server
+  na vijf seconden. De melding noemt het PGN dat zo een waarde mist.
+
 ## 0.13.1 - 2027-01-01
 
 - **Echter buiswater.** Aan de boeg spat rafelig schuim met fijne druppels op, precies waar de romp het water raakt, en het

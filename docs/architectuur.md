@@ -40,7 +40,9 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 - **De bus is een kabel.** `bus.py` rekent per frame uit hoe lang het onderweg is bij 250 kbit/s. Het
   laagste CAN-id gaat voor, ook tussen de frames van een lang bericht. Pas na het laatste frame krijgen
   de deelnemers het bericht. De app werkt de bus elke 5 ms bij, niet per frame; dat spaart de processor.
-- **Elk apparaat heeft een eigen buffer.** Een PGN maakt geen nieuw bericht zolang het vorige nog wacht.
+- **Elk apparaat heeft een eigen buffer.** Een PGN maakt geen nieuw bericht zolang het vorige nog wacht. Na een seconde
+  wachten vervalt een waarde, ook als die half is verzonden; de bus kijkt dat elke 0,1 s na. De gateway krijgt vijf
+  seconden, want haar volle buffer heeft op een drukke bus langer nodig. Adresclaims en antwoorden vervallen niet.
   De gateway is één apparaat: alle clients delen haar buffer van 1000 frames.
 - **De echo volgt de bus.** Een server krijgt zijn eigen bericht pas met `T` terug als het over de bus is
   gegaan. Zo staat het in de handleiding van de YDWG-02.

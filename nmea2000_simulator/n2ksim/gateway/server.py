@@ -90,6 +90,7 @@ class _Gateway[T: (ServerSettings, UdpSettings)](ABC):
         self._host = host
         self._use(settings)
         bus.subscribe(self._forward)
+        bus.subscribe_to_losses(self._note_loss)
 
     def _use(self, settings: T) -> None:
         self.settings = settings
@@ -129,6 +130,10 @@ class _Gateway[T: (ServerSettings, UdpSettings)](ABC):
     @abstractmethod
     def _forward(self, event: BusEvent) -> None:
         """Pass a message of the bus on."""
+
+    @abstractmethod
+    def _note_loss(self, origin: str, _buffer: str) -> None:
+        """Correct the counters for a message which did not get through."""
 
 
 class TcpGateway(_Gateway[ServerSettings]):
@@ -208,6 +213,12 @@ class TcpGateway(_Gateway[ServerSettings]):
             if data is None:
                 data = self._format.encode(event)
             self._enqueue(client, data)
+
+    @override
+    def _note_loss(self, origin: str, _buffer: str) -> None:
+        if client := self._clients.get(origin):
+            client.received -= 1
+            client.refused += 1
 
     @staticmethod
     def _enqueue(client: Client, data: bytes) -> None:
@@ -405,6 +416,12 @@ class UdpGateway(_Gateway[UdpSettings], asyncio.DatagramProtocol):
             if address[0] != sender:
                 self._transport.sendto(data, address)
                 self.sent += 1
+
+    @override
+    def _note_loss(self, origin: str, _buffer: str) -> None:
+        if origin.startswith(f"{self.ORIGIN}-"):
+            self.received -= 1
+            self.refused += 1
 
     @override
     def datagram_received(self, data: bytes, addr: tuple[Any, ...]) -> None:

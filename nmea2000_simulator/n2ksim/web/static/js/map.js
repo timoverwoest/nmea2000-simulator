@@ -16,6 +16,7 @@ const PAN_PIXELS = 60;
 // A finger always moves a little; this is still a tap.
 const TAP_PIXELS = 8;
 const RADIANS = Math.PI / 180;
+const HULL = "M0-15C7-6 7 4 5 13H-5C-7 4-7-6 0-15Z";
 const PAN_KEYS = {
   ArrowUp: [0, -1],
   ArrowDown: [0, 1],
@@ -30,13 +31,18 @@ const BOAT_RADIUS = 18;
 // Where the boat has been while this page is open, for every map.
 const track = [];
 let trackTime = 0;
+let trackVoyage = null;
 
-const follow = ({ latitude, longitude }) => {
+const follow = ({ latitude, longitude, voyage }) => {
   const last = track.at(-1);
-  // The boat has been placed somewhere else.
-  if (last && Math.hypot(last[0] - latitude, last[1] - longitude) > 0.05) {
+  // The boat has been placed somewhere, or the app has started again.
+  if (
+    voyage !== trackVoyage ||
+    (last && Math.hypot(last[0] - latitude, last[1] - longitude) > 0.05)
+  ) {
     track.length = 0;
   }
+  trackVoyage = voyage;
   if (Date.now() - trackTime < TRACK_MS) return;
   trackTime = Date.now();
   track.push([latitude, longitude]);
@@ -223,10 +229,7 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
       svg("path", { class: style })
     ),
   }));
-  const hull = svg("path", {
-    class: "hull",
-    d: "M0-15C7-6 7 4 5 13H-5C-7 4-7-6 0-15Z",
-  });
+  const hull = svg("path", { class: "hull", d: HULL });
   const drawing = svg(
     "svg",
     { "aria-hidden": "true" },
@@ -274,8 +277,9 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
   // Where the user has moved the map to, in pixels from the boat.
   let shift = [0, 0];
   let corner = [0, 0];
-  // Whether the next tap on the map is the place of the waypoint.
-  let picking = false;
+  // What the next tap on the map chooses: "position", "waypoint", or nothing.
+  let picking = null;
+  let voyage = null;
 
   const render = () => {
     const [width, height] = [chart.clientWidth, chart.clientHeight];
@@ -294,7 +298,7 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
     else images.clear();
     const isMissing = controls.sea_map && images.isFailing();
     message.hidden = !(picking || isMissing);
-    setText(message, t(picking ? "waypoint_tap" : "map_missing"));
+    setText(message, t(picking ? `${picking}_tap` : "map_missing"));
 
     const center = [here[0] - corner[0], here[1] - corner[1]];
     hull.setAttribute(
@@ -375,35 +379,54 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
   };
 
   if (interactive) {
-    const pick = h(
-      "button",
-      {
-        type: "button",
-        className: "button map-button",
-        "aria-label": t("waypoint_pick"),
-        "aria-pressed": "false",
-        title: t("waypoint_pick"),
-        onclick: () => setPicking(!picking),
-      },
-      "⚑"
+    const button = (content, label, action) =>
+      h(
+        "button",
+        {
+          type: "button",
+          className: "button map-button",
+          "aria-label": label,
+          title: label,
+          onclick: action,
+        },
+        content
+      );
+    const boat = svg(
+      "svg",
+      { viewBox: "-8 -16 16 30", "aria-hidden": "true" },
+      svg("path", { d: HULL })
     );
+    const picks = [
+      ["position", boat],
+      ["waypoint", "⚑"],
+    ].map(([name, content]) => {
+      const element = button(content, t(`${name}_pick`), () =>
+        setPicking(picking === name ? null : name)
+      );
+      element.setAttribute("aria-pressed", "false");
+      return { name, element };
+    });
     const setPicking = (value) => {
       picking = value;
-      pick.setAttribute("aria-pressed", String(value));
-      chart.classList.toggle("picking", value);
+      for (const { name, element } of picks) {
+        element.setAttribute("aria-pressed", String(name === value));
+      }
+      chart.classList.toggle("picking", value !== null);
+      // For the arrow keys and Enter.
+      if (value) chart.focus({ preventScroll: true });
       render();
     };
-    const choose = (event) => {
-      const box = chart.getBoundingClientRect();
-      setPicking(false);
-      control({
-        waypoint: unproject(
-          corner[0] + event.clientX - box.left,
-          corner[1] + event.clientY - box.top,
-          zoom
-        ),
-        steering: "waypoint",
-      });
+    const startFrom = (position) => {
+      const { steering, waypoint } = status.controls;
+      // A new position forgets the waypoint; here the user still sees it.
+      const kept = steering === "waypoint" ? { waypoint } : {};
+      control({ position, ...kept });
+    };
+    const choose = (x, y) => {
+      const place = unproject(corner[0] + x, corner[1] + y, zoom);
+      if (picking === "position") startFrom(place);
+      else control({ waypoint: place, steering: "waypoint" });
+      setPicking(null);
     };
     let last = null;
     let first = null;
@@ -428,7 +451,9 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
         Math.hypot(event.clientX - first[0], event.clientY - first[1]) <
           TAP_PIXELS;
       last = null;
-      if (picking && isTap) choose(event);
+      if (!picking || !isTap) return;
+      const box = chart.getBoundingClientRect();
+      choose(event.clientX - box.left, event.clientY - box.top);
     });
     chart.addEventListener("pointercancel", () => {
       last = null;
@@ -438,22 +463,15 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
       if (step) pan(step[0] * PAN_PIXELS, step[1] * PAN_PIXELS);
       else if (event.key === "+" || event.key === "=") setZoom(zoom + 1);
       else if (event.key === "-") setZoom(zoom - 1);
-      else if (event.key === "Escape" && picking) setPicking(false);
-      else return;
+      else if (event.key === "Enter" && picking) {
+        choose(chart.clientWidth / 2, chart.clientHeight / 2);
+      } else return;
       event.preventDefault();
     });
-    const button = (text, label, action) =>
-      h(
-        "button",
-        {
-          type: "button",
-          className: "button map-button",
-          "aria-label": label,
-          title: label,
-          onclick: action,
-        },
-        text
-      );
+    // Also while one of the buttons has the focus.
+    element.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && picking) setPicking(null);
+    });
     element.append(
       h(
         "div",
@@ -461,7 +479,7 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
         button("+", t("zoom_in"), () => setZoom(zoom + 1)),
         button("−", t("zoom_out"), () => setZoom(zoom - 1)),
         button("◎", t("map_center"), center),
-        pick
+        picks.map((pick) => pick.element)
       )
     );
   }
@@ -469,6 +487,9 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
   const update = (fresh) => {
     status = fresh;
     follow(fresh.boat);
+    // At a new start, the map goes back to the boat.
+    if (voyage !== fresh.boat.voyage) shift = [0, 0];
+    voyage = fresh.boat.voyage;
     render();
   };
   const setShips = (fresh) => {

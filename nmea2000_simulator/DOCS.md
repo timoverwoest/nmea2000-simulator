@@ -62,7 +62,9 @@ blijven open als je een knop omzet.
 - **De kabel:** zenden en ontvangen delen 250 kbit/s, zoals aan boord. Er gaat één frame tegelijk over
   de bus, en het bericht met de hoogste prioriteit gaat voor. Meer dan een echte bus aankan, kan de
   simulator dus niet zenden of ontvangen.
-- **Volle bus:** een PGN slaat een beurt over zolang zijn vorige bericht nog wacht. Een server via TCP
+- **Volle bus:** een PGN slaat een beurt over zolang zijn vorige bericht nog wacht. Een waarde die
+  langer dan een seconde wacht, vervalt. Voor berichten van je servers en apps is dat vijf seconden. Beide grenzen
+  zijn een aanname. Wat een apparaat maar één keer zegt, zoals zijn adres, blijft wachten. Een server via TCP
   moet langzamer zenden; via UDP vervalt wat niet past. Een server die de bus vult met berichten van
   hoge prioriteit, verdringt de rest, net als aan boord.
 - **Melding:** bovenaan elke pagina staat een melding als de bus druk is (vanaf 50% belasting) of
@@ -137,10 +139,12 @@ lopen deze vectoren:
 De lengte hoort bij de snelheid, niet bij een afstand op de kaart. Zeer hoge snelheden worden korter getekend.
 
 - **Verschuiven en zoomen:** sleep de kaart, of gebruik de knoppen, de pijltjestoetsen en plus en min. Met
-  ◎ volgt de kaart de boot weer.
+  ◎ volgt de kaart de boot weer. Kies je een plek zonder muis, dan neemt Enter het midden van de kaart en stopt Escape.
 - **Schepen:** hooguit de 300 dichtstbijzijnde. Houd de muis stil op een schip voor de naam. Staat er **0, hier
   niets bekend**, dan werkt de verbinding met de AIS-bron, maar kent die hier geen schepen. Dat komt voor op zee,
   ver van een ontvanger. Zet **Echte schepen** uit voor de gesimuleerde schepen.
+- **Startpositie:** kies het bootje en tik op de kaart. De boot ligt meteen op die plek en begint daar ook na een
+  herstart. Vaart hij naar een waypoint, dan blijft dat staan.
 - **Waypoint:** kies ⚑ en tik op de kaart. Zie [Sturen](#sturen).
 - **Alle gegevens:** onder de kaart staat elk PGN dat is verzonden of ontvangen, met leesbare waarden.
 - **Zonder kaartbeeld** blijven de boot en de vectoren zichtbaar. Zet **Zeekaart van OpenStreetMap en
@@ -234,7 +238,9 @@ positie in. De kaart toont het punt met een vlag en een stippellijn vanaf de boo
   wind gijpt hij op dezelfde manier. Op de motor vaart hij altijd recht.
 - **Aankomst:** binnen 100 meter gaat de boot over op **Koers houden** en vaart hij door, tot het te ondiep wordt.
 - **Op het netwerk** staat het waypoint in PGN 129283, 129284 en 129285, als de uitrusting die zendt.
-- **Een nieuwe positie** bij **Vaar vanaf hier** wist het waypoint. Zonder keuze ligt er een punt vijf mijl van het begin.
+- **Een nieuwe positie** bij **Vaar vanaf hier** wist het waypoint. Kies je de
+  startpositie op de kaart terwijl de boot naar het waypoint vaart, dan blijft het staan. Zonder keuze ligt er een punt
+  vijf mijl van het begin.
 
 #### Wanneer overstag
 
@@ -502,7 +508,8 @@ Let op bij het vergelijken:
 
 ## Positie en live gegevens
 
-Vul bij **Positie en live gegevens** in waar de boot begint. Zolang **Zenden** aan staat, haalt de app de
+Vul bij **Positie en live gegevens** in waar de boot begint, of kies de plek op de [kaart](#de-kaart).
+Zolang **Zenden** aan staat, haalt de app de
 echte omstandigheden op die plek op:
 
 | Wat | Bron | Wanneer opnieuw |

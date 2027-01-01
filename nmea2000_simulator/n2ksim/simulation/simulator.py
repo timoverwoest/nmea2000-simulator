@@ -19,7 +19,13 @@ from ..protocol.message import BROADCAST, Message
 from .boat import Boat, BoatError
 from .builder import MessageBuilder
 from .catalog import MAX_INTERVAL_MS, MIN_INTERVAL_MS, Catalog, Entry
-from .devices import HEARTBEAT_SECONDS, PGN_ISO_REQUEST, DeviceRegistry, NetworkManager
+from .devices import (
+    HEARTBEAT_SECONDS,
+    PGN_HEARTBEAT,
+    PGN_ISO_REQUEST,
+    DeviceRegistry,
+    NetworkManager,
+)
 from .geometry import KNOT, NAUTICAL_MILE, clamp
 from .polar import Polar, PolarError
 from .profiles import COMPLETE, COMPLETE_KEY, EXAMPLE_BOAT_KEY, PROFILE_KEYS, Profile
@@ -41,6 +47,8 @@ _BUS_STEP_SECONDS = 0.005
 _AIS_SECONDS = 1 / 20
 _MAX_LATITUDE = 80
 _PGN_SWITCH_CONTROL = 127502
+# The buffer of the heartbeats.
+_HEARTBEAT = "heartbeat"
 _SWITCH_STATUS = "127501:binarySwitchBankStatus"
 
 
@@ -71,7 +79,7 @@ class Simulator:
             entry for entry in self.catalog if entry.definition.id in AIS_PROVIDERS
         ]
         self.devices = DeviceRegistry(COMPLETE)
-        self.network = NetworkManager(database, codec, self.devices, bus.publish)
+        self.network = NetworkManager(database, codec, self.devices, self._answer)
         self.builder = MessageBuilder(database, codec, self.world, self.devices)
         self.sources = Sources(self.catalog, self.devices, self.world)
         # When, version, key, and whether the entry repeats.
@@ -89,6 +97,7 @@ class Simulator:
         bus.subscribe(self._handle)
         bus.subscribe(self.received.handle)
         bus.wake = self._wake.set
+        bus.subscribe_to_losses(self._note_loss)
 
     # -- Running ----------------------------------------------------------
 
@@ -215,6 +224,13 @@ class Simulator:
         self._skips = {key: at for key, at in self._skips.items() if at > since}
         return [entry for entry in self.catalog if entry.definition.key in self._skips]
 
+    def _note_loss(self, _origin: str, buffer: str) -> None:
+        """Remember that the last message of a PGN did not get through."""
+        entry = self.catalog.get(buffer)
+        if entry is not None:
+            entry.sent -= 1
+            self._skips[buffer] = self._clock()
+
     def _transmit(self, entry: Entry, ships: Sequence[Target] | None = None) -> None:
         try:
             messages = self.builder.build(entry, ships=ships)
@@ -227,6 +243,12 @@ class Simulator:
         entry.error = None
         for message in messages:
             entry.sent += self._bus.publish(message, buffer=entry.definition.key)
+
+    def _answer(self, message: Message) -> None:
+        """Send what the devices say about themselves."""
+        # A heartbeat repeats, so an old one may expire; an address may not.
+        is_heartbeat = message.pgn == PGN_HEARTBEAT
+        self._bus.publish(message, buffer=_HEARTBEAT if is_heartbeat else SIMULATOR)
 
     def _handle(self, event: BusEvent) -> None:
         """React to messages from the connected servers."""

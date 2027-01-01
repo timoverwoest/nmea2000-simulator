@@ -6,7 +6,8 @@ import re
 
 import pytest
 
-from n2ksim.bus import SIMULATOR, Bus, BusEvent
+from n2ksim import bus as bus_module
+from n2ksim.bus import GATEWAY, SIMULATOR, Bus, BusEvent
 from n2ksim.gateway.formats import (
     ActisenseAscii,
     Ebyte,
@@ -417,3 +418,22 @@ async def test_many_new_clients_cause_one_announcement(application):
     assert len(claims) == len(list(application.simulator.devices))
     for writer in writers:
         writer.close()
+
+
+async def test_a_lost_message_counts_as_refused(application, monkeypatch):
+    await _silence(application)
+    monkeypatch.setitem(bus_module._MAX_WAITS, GATEWAY, -1)
+    monkeypatch.setattr(application.bus, "_carry", lambda _: 0.01)
+    server = application.gateway.servers[1]
+    _, writer = await _connect(application)
+    writer.write(b"09F8017F 50 C3 B8 13 47 D8 2B C6\r\n")
+    async with asyncio.timeout(5):
+        while not server.clients or not server.clients[0].refused:
+            await asyncio.sleep(0.01)
+    assert server.clients[0].received == 0
+    writer.close()
+    udp = application.gateway.udp
+    udp.received = 1
+    for origin in ("server2-1", "udp-sender"):
+        udp._note_loss(origin, GATEWAY)
+    assert (udp.received, udp.refused) == (0, 1)

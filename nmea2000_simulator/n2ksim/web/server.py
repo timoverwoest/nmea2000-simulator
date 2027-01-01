@@ -249,6 +249,8 @@ class WebServer:
             "controls": self._simulator.controls(),
             "boat": {
                 "activity": world.activity,
+                # Another number means that the boat was placed somewhere.
+                "voyage": world.voyage,
                 "latitude": world.latitude,
                 "longitude": world.longitude,
                 "heading": math.degrees(world.heading),

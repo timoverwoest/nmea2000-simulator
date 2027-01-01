@@ -816,3 +816,15 @@ async def test_switched_off_map_asks_nothing(service, start):
     async with TestClient(TestServer(app.web.app)) as client:
         assert (await client.get("/api/tiles/map/5/1/1")).status == 503
     assert not service.seen("/map/5/1/1.png")
+
+
+def test_a_new_start_can_keep_the_waypoint(application):
+    simulator = application.simulator
+    simulator.control({"waypoint": [52.6, 4.1], "steering": "waypoint"})
+    # As the map does it, in one request.
+    simulator.control({"position": [52.5, 4.0], "waypoint": [52.6, 4.1]})
+    controls = simulator.controls()
+    assert controls["position"] == [52.5, 4.0]
+    assert controls["waypoint"] == [52.6, 4.1]
+    assert controls["steering"] == "waypoint"
+    assert simulator.world.origin == (52.5, 4.0)

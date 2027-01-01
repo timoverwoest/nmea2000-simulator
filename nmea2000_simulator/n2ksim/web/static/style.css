@@ -624,6 +624,14 @@ a {
   line-height: 1;
 }
 
+.map-button svg {
+  block-size: 1.2em;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 2;
+  vertical-align: middle;
+}
+
 .map-credits,
 .map-hint {
   position: absolute;

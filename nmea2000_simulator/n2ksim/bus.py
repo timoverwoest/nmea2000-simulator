@@ -2,7 +2,7 @@
 
 It behaves like the CAN bus on board. All devices share 250 kbit/s, one frame is
 on the cable at a time, and the frame with the lowest identifier goes first. A
-message arrives when its last frame has passed.
+message arrives when its last frame has passed. What waits too long expires.
 """
 
 from __future__ import annotations
@@ -26,6 +26,13 @@ _FRAME_OVERHEAD_BITS = 67
 _STUFFING = 1.1
 # The size of the buffer of one sender: over half a second of a full bus.
 _MAX_WAITING_FRAMES = 1000
+# Assumptions: a value which has waited longer is too old to be of use. The full buffer
+# of the gateway needs more time, also on a busy bus. What the simulator says only once,
+# such as the address of a device, does not get old.
+_MAX_WAIT_SECONDS = 1
+_MAX_WAITS = {GATEWAY: 5, SIMULATOR: math.inf}
+# Looking for messages which are too old takes time; this is often enough.
+_EXPIRY_STEP_SECONDS = 0.1
 # So long after a loss, the bus still counts as overloaded.
 _LOSS_SECONDS = 5
 # Assumptions: from half full, small messages start to wait noticeably, and above
@@ -70,6 +77,8 @@ class _Transfer:
 
 
 type Listener = Callable[[BusEvent], None]
+# Gets the origin and the buffer of a message which waited too long.
+type LossListener = Callable[[str, str], None]
 
 
 class Bus:
@@ -82,12 +91,14 @@ class Bus:
         self._fragmenter = fragmenter
         self._clock = clock
         self._listeners: list[Listener] = []
+        self._loss_listeners: list[LossListener] = []
         # Sorted by CAN identifier, and then by order of arrival.
         self._queue: list[tuple[int, int, _Transfer]] = []
         # The number of waiting frames in each buffer.
         self._waiting: Counter[str] = Counter()
         self._count = 0
         self._free = 0.0
+        self._next_expiry = 0.0
         self.sending = True
         self.receiving = True
         self.skipped = 0
@@ -99,6 +110,10 @@ class Bus:
     def subscribe(self, listener: Listener) -> None:
         """Add a listener; it must not block."""
         self._listeners.append(listener)
+
+    def subscribe_to_losses(self, listener: LossListener) -> None:
+        """Add a listener for what expires; it must not block."""
+        self._loss_listeners.append(listener)
 
     def _is_on(self, *, received: bool) -> bool:
         return self.receiving if received else self.sending
@@ -117,7 +132,7 @@ class Bus:
         self._last_loss = self._clock()
 
     def refuse(self) -> None:
-        """Note that the full buffer of the gateway cost a message."""
+        """Note that a message of a server was lost at the gateway."""
         self.refused += 1
         self._last_loss = self._clock()
 
@@ -165,6 +180,13 @@ class Bus:
     def advance(self) -> float:
         """Carry what had time to pass; return the time until the next frame."""
         now = self._clock()
+        delay = self._carry(now)
+        if self._queue and now >= self._next_expiry:
+            self._next_expiry = now + _EXPIRY_STEP_SECONDS
+            self._expire(now)
+        return delay
+
+    def _carry(self, now: float) -> float:
         while self._queue:
             transfer = self._queue[0][2]
             bits = _frame_bits(transfer.frames[transfer.passed])
@@ -178,10 +200,41 @@ class Bus:
                 self._deliver(transfer)
         return math.inf
 
-    def _deliver(self, transfer: _Transfer) -> None:
+    def _expire(self, now: float) -> None:
+        """Drop what has waited too long, also when it is half sent."""
+        late: list[_Transfer] = []
+        kept = []
+        for item in self._queue:
+            transfer = item[2]
+            longest = _MAX_WAITS.get(transfer.buffer, _MAX_WAIT_SECONDS)
+            if now - transfer.offered > longest:
+                late.append(transfer)
+            else:
+                kept.append(item)
+        if not late:
+            return
+        heapq.heapify(kept)
+        self._queue = kept
+        for transfer in late:
+            self._release(transfer)
+            received = transfer.origin != SIMULATOR
+            # What was waiting when the user switched it off is not a loss.
+            if not self._is_on(received=received):
+                continue
+            if received:
+                self.refuse()
+            else:
+                self.skip()
+            for listener in self._loss_listeners:
+                listener(transfer.origin, transfer.buffer)
+
+    def _release(self, transfer: _Transfer) -> None:
         self._waiting[transfer.buffer] -= len(transfer.frames)
         if not self._waiting[transfer.buffer]:
             del self._waiting[transfer.buffer]
+
+    def _deliver(self, transfer: _Transfer) -> None:
+        self._release(transfer)
         event = BusEvent(
             transfer.message,
             transfer.frames,
