@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.11.0 - 2027-01-01
+
+- **Ontwijken van land en ondiep water kan uit.** Onder **Ondiep water** zet je het uit om de computer te ontlasten. De app
+  haalt dan geen dieptekaart op, zoekt geen route en kijkt niet vooruit. De boot let dan niet op de diepte en kan over land
+  varen. Standaard staat het aan.
+
 ## 0.10.0 - 2027-01-01
 
 - **De boot let op ondiep water, hoe je ook stuurt.** Bij koers houden, op de wind, slingeren en vast roer stopt hij en gaat

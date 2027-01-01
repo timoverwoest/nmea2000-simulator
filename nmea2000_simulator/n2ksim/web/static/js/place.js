@@ -1,5 +1,5 @@
 // Where the boat sails, and the live data of that place.
-import { control } from "./controls.js";
+import { control, createSwitch } from "./controls.js";
 import { field, h, setText } from "./dom.js";
 import { t } from "./i18n.js";
 import { cardTitle } from "./links.js";
@@ -17,15 +17,6 @@ const describe = (name, source) => {
     parts.push(minutes === 1 ? t("age_one") : t("age_many", { minutes }));
   }
   return parts.join(", ");
-};
-
-const createSwitch = (key) => {
-  const input = h("input", {
-    type: "checkbox",
-    onchange: () => control({ [key]: input.checked }),
-  });
-  const element = h("label", { className: "check" }, input, t(key));
-  return { key, input, element };
 };
 
 export const createPlace = () => {

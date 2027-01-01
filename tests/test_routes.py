@@ -14,9 +14,10 @@ import aiohttp
 from aiohttp import web
 import pytest
 
+from n2ksim.online import routes
 from n2ksim.online.depths import MAX_CELLS, area_around, area_near, read_tiff
 from n2ksim.online.routes import RoutePlanner
-from n2ksim.online.source import Addresses
+from n2ksim.online.source import Addresses, State
 from n2ksim.simulation.chart import EDGE, NEVER, OPEN, SHALLOW, Area, Chart
 from n2ksim.simulation.geometry import KNOT, NAUTICAL_MILE, distance, move
 from n2ksim.simulation.lookout import Halt
@@ -685,6 +686,63 @@ async def test_late_tide_and_a_stop_lead_to_another_plan(depths):
         assert world.way is not second
         # The boat is still on the same charts.
         assert depths.requests <= before + 1
+
+
+async def test_user_who_ignores_the_depth_saves_the_work(depths):
+    world = sailing((54.0, 8.17), 0)
+    world.avoid_shallows = False
+    planner = plan(world, depths)
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        assert depths.requests == 0
+        assert world.chart is None
+        world.avoid_shallows = True
+        await planner.update(session)
+        assert world.way is not None
+        world.avoid_shallows = False
+        await planner.update(session)
+    assert world.chart is None
+    assert world.way is None
+    assert planner.summary()["state"] == "off"
+
+
+async def test_stopped_boat_sails_on_when_the_depth_is_ignored():
+    world = on(sill(2))
+    run(world, 3600)
+    assert world.lookout.halt is Halt.SHALLOW
+    place = world.latitude, world.longitude
+    world.avoid_shallows = False
+    async with aiohttp.ClientSession() as session:
+        planner = RoutePlanner(world, lambda: True, Addresses(), lambda: world.time)
+        planner.status.succeed(State.LIVE)
+        await planner.update(session)
+    run(world, 60)
+    assert world.lookout.halt is None
+    assert distance(*place, world.latitude, world.longitude) > 50
+
+
+async def test_switching_off_during_a_plan_stops_the_work(depths, monkeypatch):
+    world = sailing((54.0, 8.17), 0)
+    world.lookout.halt = Halt.SHALLOW
+    searches = []
+    monkeypatch.setattr("n2ksim.online.routes.find_way", searches.append)
+    fetch = routes.fetch
+
+    async def slow(*args):
+        heights = await fetch(*args)
+        # The user does this during the first download.
+        world.avoid_shallows = False
+        return heights
+
+    monkeypatch.setattr(routes, "fetch", slow)
+    world.follow(sill(2), None)
+    run(world, 4)
+    async with aiohttp.ClientSession() as session:
+        await plan(world, depths).update(session)
+    assert depths.requests == 1
+    assert not searches
+    run(world, 4)
+    assert world.lookout.halt is None
 
 
 async def test_boat_at_rest_needs_no_chart(depths):

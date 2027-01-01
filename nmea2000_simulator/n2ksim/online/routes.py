@@ -121,6 +121,9 @@ class RoutePlanner:
             world.misses_tide,
         )
 
+    def _is_on(self) -> bool:
+        return self._world.avoid_shallows and self._is_wanted()
+
     def _is_due(self) -> bool:
         world, now = self._world, self._clock()
         if now < self.status.retry_at or world.is_at_rest:
@@ -143,7 +146,7 @@ class RoutePlanner:
     async def update(self, session: aiohttp.ClientSession) -> None:
         """Draw the chart and plan the way, when that is needed."""
         world = self._world
-        if not self._is_wanted():
+        if not self._is_on():
             if self.status.state is not State.OFF:
                 self.status.reset(State.OFF)
                 self._key = self._wide = self._near = self._barrier = None
@@ -163,7 +166,7 @@ class RoutePlanner:
             _LOGGER.info("No chart: %s", err or type(err).__name__)
             self.status.fail()
             return
-        if key != self._wishes() or not self._is_wanted():
+        if key != self._wishes() or not self._is_on():
             # The user changed something in the meantime: once more.
             return
         world.follow(chart, way)
@@ -195,6 +198,9 @@ class RoutePlanner:
         now = world.clock()
 
         async def find(chart: Chart, end: Place) -> Way | None:
+            if not self._is_on():
+                # Switched off in the meantime: no more work.
+                return None
             way = await asyncio.to_thread(find_way, chart, here, end, speeds, tides)
             if way is None:
                 return None
@@ -206,6 +212,8 @@ class RoutePlanner:
             way = await find(chart, goal)
             if way is not None and way.complete:
                 return chart, way
+        if not self._is_on():
+            return chart, None
         wide = await self._whole_way(session, here, goal)
         if wide is None:
             return chart, None

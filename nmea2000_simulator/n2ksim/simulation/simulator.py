@@ -412,7 +412,7 @@ class Simulator:
                     assign("performance_variation", _number(value, key, 0, 50) / 100)
                 case "position":
                     actions.append(self._place_action(value))
-                case "real_surroundings" | "real_ais" | "sea_map":
+                case "real_surroundings" | "real_ais" | "sea_map" | "avoid_shallows":
                     assign(key, _boolean(value, key))
                 case "switches":
                     actions.append(self._switch_action(value))
@@ -509,6 +509,7 @@ class Simulator:
             "steering": world.steering.value,
             "tacking": world.tacking.value,
             "tack_length": round(world.tack_length / NAUTICAL_MILE, 2),
+            "avoid_shallows": world.avoid_shallows,
             "keel_clearance": world.keel_clearance,
             "tide_use": world.tide_use.value,
             "heading_variation": round(math.degrees(world.heading_variation), 1),

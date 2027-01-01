@@ -61,3 +61,12 @@ export const createSlider = ([key, min, max, step, format]) => {
   );
   return { key, element, update };
 };
+
+export const createSwitch = (key) => {
+  const input = h("input", {
+    type: "checkbox",
+    onchange: () => control({ [key]: input.checked }),
+  });
+  const element = h("label", { className: "check" }, input, t(key));
+  return { key, input, element };
+};

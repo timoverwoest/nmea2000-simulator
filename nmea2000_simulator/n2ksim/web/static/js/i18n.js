@@ -343,6 +343,11 @@ const TEXTS = {
     route_error:
       "The depths can not be fetched now. The boat can run into land until that works.",
     shallow_water: "Shallow water",
+    avoid_shallows: "Avoid land and shallow water",
+    avoid_shallows_hint:
+      "The app then gets a depth chart, looks for a safe route, and watches the water ahead. Turn this off to give the computer less work.",
+    route_ignored:
+      "The boat does not look at the depth, and can run into land.",
     lowest: "Lowest tide",
     expected: "Expected tide",
     tide_lowest_hint:
@@ -863,6 +868,10 @@ const TEXTS = {
     route_error:
       "De dieptes zijn nu niet op te halen. De boot kan op land varen tot dat weer lukt.",
     shallow_water: "Ondiep water",
+    avoid_shallows: "Land en ondiep water ontwijken",
+    avoid_shallows_hint:
+      "De app haalt dan een dieptekaart op, zoekt een veilige route en let op het water vooruit. Zet dit uit om de computer minder werk te geven.",
+    route_ignored: "De boot let niet op de diepte en kan dus op land varen.",
     lowest: "Laagste getij",
     expected: "Verwacht getij",
     tide_lowest_hint:

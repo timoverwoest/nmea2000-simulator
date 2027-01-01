@@ -262,6 +262,8 @@ class World:
     destination: tuple[float, float] | None = None
     tacking: Tacking = Tacking.FASTEST
     tack_length: float = NAUTICAL_MILE
+    # Whether the boat looks at the depths ahead, which costs the computer some work.
+    avoid_shallows: bool = True
     # The water which must stay below the keel, and the tide to count on.
     keel_clearance: float = 1
     tide_use: TideUse = TideUse.LOWEST
@@ -721,7 +723,7 @@ class World:
         if self.time < self._next_look:
             return
         self._next_look = self.time + _LOOK_SECONDS
-        if self.chart is None:
+        if self.chart is None or not self.avoid_shallows:
             self.lookout.relax()
             return
         self._way_out = self._find_way_out(self.chart)

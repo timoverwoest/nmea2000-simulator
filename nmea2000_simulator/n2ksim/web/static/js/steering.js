@@ -1,7 +1,12 @@
 // How the boat is steered: along a heading or the wind, to a waypoint, in a zigzag, or
 // with a fixed rudder.
 import { degrees, rudder } from "./boat.js";
-import { control, createChoice, createSlider } from "./controls.js";
+import {
+  control,
+  createChoice,
+  createSlider,
+  createSwitch,
+} from "./controls.js";
 import { field, h, setText } from "./dom.js";
 import { number, t, time } from "./i18n.js";
 
@@ -43,6 +48,7 @@ const describeBarrier = (barrier, tideUse) => {
 const describeRoute = ({ route, controls }) => {
   const { state, complete, distance, waiting, barrier } = route;
   const isWaypoint = controls.steering === "waypoint";
+  if (!controls.avoid_shallows) return t("route_ignored");
   if (["moored", "anchored"].includes(controls.scenario)) return "";
   if (state === "nothing" && route.has_chart) return t("route_straight");
   if (state !== "live") return t(`route_${state}`);
@@ -132,6 +138,7 @@ export const createSteering = (info) => {
   const steering = createChoice("steering", info.steerings);
   const sliders = SLIDERS.map(createSlider);
   const waypoint = createWaypoint(info.tackings);
+  const avoids = createSwitch("avoid_shallows");
   const tideUse = createChoice("tide_use", info.tide_uses);
   const clearance = createSlider([
     "keel_clearance",
@@ -144,6 +151,14 @@ export const createSteering = (info) => {
   const tideHint = h("p", { className: "hint" });
   const route = h("p", { role: "status" });
   const halt = h("p", { className: "notice overloaded", hidden: true });
+  // Only of use while the boat looks at the depths.
+  const wishes = h(
+    "div",
+    { className: "stack" },
+    tideUse.element,
+    tideHint,
+    clearance.element
+  );
   const element = [
     // The outer element stays on the page, so that a screen reader tells the change.
     h("div", { role: "status" }, halt),
@@ -153,10 +168,10 @@ export const createSteering = (info) => {
     waypoint.element,
     ...sliders.map((slider) => slider.element),
     h("h3", {}, t("shallow_water")),
+    avoids.element,
+    h("p", { className: "hint" }, t("avoid_shallows_hint")),
     route,
-    tideUse.element,
-    tideHint,
-    clearance.element,
+    wishes,
   ];
   const update = (status) => {
     const { controls } = status;
@@ -165,6 +180,8 @@ export const createSteering = (info) => {
     waypoint.update(status);
     halt.hidden = !status.halt;
     setText(halt, status.halt ? describeHalt(status) : "");
+    avoids.input.checked = controls.avoid_shallows;
+    wishes.hidden = !controls.avoid_shallows;
     setText(route, describeRoute(status));
     tideUse.update(controls.tide_use);
     setText(tideHint, t(`tide_${controls.tide_use}_hint`));

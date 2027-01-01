@@ -260,7 +260,12 @@ boot rekent:
   water door het weer nog lager staat.
 - **Begint de boot op een plek die volgens de kaart te ondiep is,** zoals in een haven, dan mag hij wegvaren zolang het
   niet ondieper wordt.
-- **Wanneer niet:** zonder **Echt weer, zee, getij en diepte**, en buiten het gebied van EMODnet (Europa en omgeving).
+- **Wanneer niet:** als je **Land en ondiep water ontwijken** uitzet, zonder **Echt weer, zee, getij en diepte**, en
+  buiten het gebied van EMODnet (Europa en omgeving).
+
+Zet **Land en ondiep water ontwijken** uit als je de computer wilt ontlasten. De app haalt dan geen dieptekaart op, zoekt
+geen route en kijkt niet vooruit. De boot vaart recht op een waypoint af, ook over land. Lag hij stil voor ondiep water,
+dan vaart hij verder. De gemeten diepte blijft wel echt.
 
 De boot ontwijkt geen schepen, windparken, boeien of verkeersbanen. Gebruik dit dus nooit om echt te varen.
 
