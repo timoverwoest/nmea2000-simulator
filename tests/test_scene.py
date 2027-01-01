@@ -1,4 +1,4 @@
-"""The 3D view: its calculations, and what the server gives it."""
+"""The 3D view: its calculations, and how it opens and closes."""
 
 import os
 from pathlib import Path
@@ -20,13 +20,14 @@ def _engine() -> list[str]:
     return [_JAVASCRIPT_CORE, "-m"] if Path(_JAVASCRIPT_CORE).exists() else []
 
 
-def test_calculations_of_the_3d_view():
+@pytest.mark.parametrize("script", ["scene_test.mjs", "scene_page_test.mjs"])
+def test_3d_view(script):
     engine = _engine()
     if not engine:
         assert "CI" not in os.environ, "the checks on GitHub need Node"
         pytest.skip("no JavaScript engine")
     result = subprocess.run(  # noqa: S603 -- a fixed program and script
-        [*engine, str(ROOT / "tests" / "scene_test.mjs")],
+        [*engine, str(ROOT / "tests" / script)],
         capture_output=True,
         text=True,
         timeout=60,

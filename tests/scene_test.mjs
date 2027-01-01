@@ -25,6 +25,7 @@ const DESIGNS = [
   { length: 4, waterline: 3, beam: 1, draft: 0.3, displacement: 200, sail_area: 5, sensor_height: 2 },
   { length: 40, waterline: 40, beam: 15, draft: 8, displacement: 100000, sail_area: 1000, sensor_height: 60 },
   { length: 4, waterline: 40, beam: 15, draft: 0.3, displacement: 100000, sail_area: 1000, sensor_height: 2 },
+  { length: 40, waterline: 36, beam: 8, draft: 5, displacement: 95000, sail_area: 900, sensor_height: 2 },
   { length: 40, waterline: 3, beam: 1, draft: 8, displacement: 200, sail_area: 5, sensor_height: 60 },
 ];
 const BOAT = {
@@ -154,8 +155,15 @@ const tests = {
       last = next;
     }
     check(last.eye[1] < -1 && !camera.isMoving, "below the water, and still");
-    // High waves do not pull it out of the water and back.
+    // High waves do not pull it out of the water and back, also just below the surface.
+    press("Home");
+    for (let count = 0; count < 4; count++) press("ArrowDown");
+    for (let frame = 0; frame < 240; frame++) camera.look(1 / 60, 0, plan, sea);
     sea.set(describeSea(status({ wave_height: 3 })), 1000);
+    for (let wave = 0; camera.look(1 / 30, 0, plan, sea).eye[1] > 0; wave++) {
+      check(wave < 1800, "a wave passes over it");
+      sea.step(1 / 30, 0, 0);
+    }
     for (let frame = 0; frame < 1800; frame++) {
       sea.step(1 / 30, 0, 0);
       check(camera.look(1 / 30, 0, plan, sea).eye[1] < 0, "stays below");
