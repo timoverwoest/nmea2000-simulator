@@ -13,21 +13,10 @@ from typing import Any
 
 from ..protocol.codec import Values
 from . import sensors
+from .geometry import FULL_CIRCLE, KNOT, angle_between, bearing, distance, wrap
 from .pilot import ARRIVAL
 from .synthesis import utc_date_time
-from .world import (
-    FULL_CIRCLE,
-    KNOT,
-    ZERO_CELSIUS,
-    Scenario,
-    Steering,
-    Target,
-    World,
-    angle_between,
-    bearing,
-    distance,
-    wrap,
-)
+from .world import ZERO_CELSIUS, Scenario, Steering, Target, World
 
 type Provider = Callable[[World], list[Values]]
 

@@ -285,7 +285,10 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
     corner = [here[0] + shift[0] - width / 2, here[1] + shift[1] - height / 2];
     const place = (latitude, longitude) => {
       const [x, y] = project(latitude, longitude, zoom);
-      return [x - corner[0], y - corner[1]].map((value) => value.toFixed(1));
+      // The short way around the world, also where east meets west.
+      const world = TILE * 2 ** zoom;
+      const near = x - Math.round((x - here[0]) / world) * world;
+      return [near - corner[0], y - corner[1]].map((value) => value.toFixed(1));
     };
     if (controls.sea_map) images.show(corner, width, height, zoom);
     else images.clear();
@@ -402,18 +405,23 @@ export const createMap = ({ zoom = 13, interactive = true } = {}) => {
     let last = null;
     let first = null;
     chart.addEventListener("pointerdown", (event) => {
-      if (event.button !== 0) return;
+      // Only the first finger: two fingers are not a tap.
+      if (event.button !== 0 || !event.isPrimary) {
+        first = null;
+        return;
+      }
       first = last = [event.clientX, event.clientY];
       chart.setPointerCapture(event.pointerId);
     });
     chart.addEventListener("pointermove", (event) => {
-      if (!last) return;
+      if (!event.isPrimary || !last) return;
       pan(last[0] - event.clientX, last[1] - event.clientY);
       last = [event.clientX, event.clientY];
     });
     chart.addEventListener("pointerup", (event) => {
+      if (!event.isPrimary) return;
       const isTap =
-        last &&
+        first &&
         Math.hypot(event.clientX - first[0], event.clientY - first[1]) <
           TAP_PIXELS;
       last = null;

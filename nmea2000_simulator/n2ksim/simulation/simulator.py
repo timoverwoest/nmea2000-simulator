@@ -20,13 +20,14 @@ from .boat import Boat, BoatError
 from .builder import MessageBuilder
 from .catalog import MAX_INTERVAL_MS, MIN_INTERVAL_MS, Catalog, Entry
 from .devices import HEARTBEAT_SECONDS, PGN_ISO_REQUEST, DeviceRegistry, NetworkManager
+from .geometry import KNOT, clamp
 from .polar import Polar, PolarError
 from .profiles import COMPLETE, COMPLETE_KEY, EXAMPLE_BOAT_KEY, PROFILE_KEYS, Profile
 from .providers import AIS_PROVIDERS, OWN_SHIP_IDS
 from .received import Received
 from .sources import Sources
 from .synthesis import Mode
-from .world import KNOT, SWITCH_COUNT, Scenario, Steering, Target, World, clamp
+from .world import SWITCH_COUNT, Scenario, Steering, Target, World
 from .yacht import Yacht, YachtError
 
 _LOGGER = logging.getLogger(__name__)
@@ -374,9 +375,10 @@ class Simulator:
                     actions.append(self._waypoint_action(value))
                 case "steering":
                     try:
-                        assign("steering", Steering(value))
+                        steering = Steering(value)
                     except ValueError as err:
                         raise SettingsError(f"Unknown steering: {value}") from err
+                    actions.append(lambda chosen=steering: world.steer(chosen))
                 case "heading_variation":
                     assign(key, math.radians(_number(value, key, 0, 45)))
                 case "rudder_angle":

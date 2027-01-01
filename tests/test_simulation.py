@@ -16,11 +16,12 @@ from n2ksim.protocol.transport import (
 )
 from n2ksim.simulation.boat import Boat
 from n2ksim.simulation.catalog import Catalog, Category
+from n2ksim.simulation.geometry import KNOT
 from n2ksim.simulation.profiles import COMPLETE
 from n2ksim.simulation.providers import PROVIDERS
 from n2ksim.simulation.simulator import SettingsError, Simulator
 from n2ksim.simulation.synthesis import Mode
-from n2ksim.simulation.world import KNOT, Scenario, World
+from n2ksim.simulation.world import Scenario, World
 from n2ksim.watchdog import Watchdog
 
 

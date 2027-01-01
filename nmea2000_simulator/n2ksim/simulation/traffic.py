@@ -4,7 +4,8 @@ from __future__ import annotations
 
 from enum import Enum
 
-from .world import NAUTICAL_MILE, Target, World, distance
+from .geometry import NAUTICAL_MILE, distance
+from .world import Target, World
 
 RANGE = 50 * NAUTICAL_MILE
 _MAX_SHIPS = 3000

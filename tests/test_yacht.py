@@ -7,11 +7,12 @@ import pytest
 from n2ksim.bus import Bus
 from n2ksim.protocol.transport import Fragmenter
 from n2ksim.simulation import sensors
+from n2ksim.simulation.geometry import KNOT, angle_between
 from n2ksim.simulation.performance import polar_table, upwind
 from n2ksim.simulation.polar import Polar, targets
 from n2ksim.simulation.providers import PROVIDERS
 from n2ksim.simulation.simulator import Simulator
-from n2ksim.simulation.world import KNOT, Scenario, World, angle_between
+from n2ksim.simulation.world import Scenario, World
 from n2ksim.simulation.yacht import FORMAT, Design, Yacht, YachtError, limits
 
 EMPTY = {"format": FORMAT, "version": 1}

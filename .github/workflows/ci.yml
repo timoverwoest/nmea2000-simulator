@@ -34,7 +34,7 @@ jobs:
         with:
           node-version: 22
       - name: Install Prettier and ESLint
-        run: npm install --no-save --no-package-lock prettier@3.10.1 eslint@10.15.0 @eslint/js@10.0.1
+        run: npm install --ignore-scripts --no-save --no-package-lock prettier@3.10.1 eslint@10.15.0 @eslint/js@10.0.1
       - run: npx prettier --check eslint.config.mjs "nmea2000_simulator/n2ksim/web/static/js/*.js"
       - run: npx eslint nmea2000_simulator/n2ksim/web/static/js
 

@@ -11,9 +11,10 @@ from n2ksim.bus import Bus
 from n2ksim.protocol.transport import Fragmenter
 from n2ksim.simulation.boat import Boat, BoatError, generic_instruments
 from n2ksim.simulation.catalog import Catalog
+from n2ksim.simulation.geometry import KNOT
 from n2ksim.simulation.simulator import Simulator
 from n2ksim.simulation.traffic import Report, Traffic
-from n2ksim.simulation.world import KNOT, Scenario, Steering, World
+from n2ksim.simulation.world import Scenario, Steering, World
 
 
 class Yacht:

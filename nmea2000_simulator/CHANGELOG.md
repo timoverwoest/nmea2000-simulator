@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.1 - 2027-01-01
+
+Codereview, beveiligingscontrole en optimalisatie.
+
+- **Dwarsafwijking bij een waypoint.** Koos je onderweg **Naar een waypoint**, dan begon het traject nog bij het beginpunt.
+  Servers kregen daardoor meteen een grote dwarsafwijking. Het traject begint nu waar de boot is.
+- **Twee vingers op de kaart.** Die kunnen niet meer per ongeluk een waypoint kiezen of de kaart laten springen.
+- **Kaart bij de datumgrens.** Waypoint, schepen en gevaren route staan nu ook goed als ze aan de andere kant van 180°
+  liggen.
+- **Instellingen bij stroomuitval.** De app zet ze eerst echt op de schijf en vervangt daarna pas het oude bestand.
+- **Beveiliging.** De gebruikte pakketten hebben geen bekende kwetsbaarheden. De controles op GitHub voeren geen
+  installatiescripts van pakketten meer uit.
+
 ## 0.8.0 - 2027-01-01
 
 - **Op de wind sturen.** De boot houdt een vaste hoek met de ware wind en draait mee als de wind draait.

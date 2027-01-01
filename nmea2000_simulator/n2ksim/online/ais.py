@@ -16,8 +16,9 @@ from typing import Any
 
 import aiohttp
 
+from ..simulation.geometry import KNOT, NAUTICAL_MILE, distance
 from ..simulation.traffic import RANGE, Report, Traffic
-from ..simulation.world import KNOT, NAUTICAL_MILE, Target, World, distance
+from ..simulation.world import Target, World
 from .source import SOURCE_ERRORS, Addresses, State, Status
 
 _LOGGER = logging.getLogger(__name__)

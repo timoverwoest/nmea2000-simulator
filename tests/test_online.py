@@ -17,9 +17,10 @@ from n2ksim.config import ConfigError, Options
 from n2ksim.online.ais import _arrival, _rate_of_turn, bounding_box, read_ship
 from n2ksim.online.source import Addresses, State, Status
 from n2ksim.online.tiles import KEEP_SECONDS, TileError
+from n2ksim.simulation.geometry import KNOT
 from n2ksim.simulation.simulator import SettingsError
 from n2ksim.simulation.traffic import Report, Traffic
-from n2ksim.simulation.world import KNOT, ZERO_CELSIUS, Conditions, World
+from n2ksim.simulation.world import ZERO_CELSIUS, Conditions, World
 
 WEATHER = {
     "temperature_2m": 7.5,

@@ -35,7 +35,6 @@ if TYPE_CHECKING:
     from .tides import Tides
     from .traffic import Traffic
 
-NAUTICAL_MILE = 1852
 ZERO_CELSIUS = 273.15
 SWITCH_COUNT = 28
 _CRUISE_RPM = 2200
@@ -66,8 +65,6 @@ _MIN_FLOW = 1.5 * KNOT
 # How fast the helm turns, and how far an autopilot turns it.
 _HELM_RATE = math.radians(15)
 _MAX_PILOT_RUDDER = math.radians(20)
-
-
 # How close to the wind a yacht without a polar diagram sails well.
 _CLOSEST = math.radians(42)
 
@@ -465,6 +462,12 @@ class World:
         self.destination = latitude, longitude
         self.pilot.side = 0
 
+    def steer(self, steering: Steering) -> None:
+        """Steer in another way; the leg to a waypoint begins where the boat is now."""
+        if steering is Steering.WAYPOINT and self.steering is not steering:
+            self.head_for(*self.waypoint)
+        self.steering = steering
+
     def forget_surroundings(self) -> None:
         """Return to the wishes of the user."""
         self.conditions = Conditions()
@@ -522,6 +525,8 @@ class World:
             wanted_rate = clamp(0.25 * error, -math.radians(6), math.radians(6))
         else:
             self._yaw.step(self.time, seconds, self._random)
+            self._check_arrival()
+            self.ordered_heading = self._heading_to_steer()
             helm = _HELM_RATE * seconds
             self.rudder += clamp(self._helm() - self.rudder, -helm, helm)
             # A boat turns faster with more speed and more rudder.
@@ -531,12 +536,13 @@ class World:
         self.rate_of_turn += (wanted_rate - self.rate_of_turn) * blend
         self.heading = wrap(self.heading + self.rate_of_turn * seconds)
 
+    def _check_arrival(self) -> None:
+        """At the waypoint, sail on as an autopilot does, and leave it to the crew."""
+        if self.steering is Steering.WAYPOINT and self.waypoint_distance < ARRIVAL:
+            self.steering, self.target_heading = Steering.KEEP_HEADING, self.heading
+
     def _helm(self) -> float:
         """Return the rudder angle which the helmsman wants."""
-        if self.steering is Steering.WAYPOINT and self.waypoint_distance < ARRIVAL:
-            # As an autopilot does: sail on, and leave the rest to the crew.
-            self.steering, self.target_heading = Steering.KEEP_HEADING, self.heading
-        self.ordered_heading = self._heading_to_steer()
         if self.steering is Steering.FIXED_RUDDER:
             return self.rudder_angle
         if self.steering is Steering.ZIGZAG:

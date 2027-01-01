@@ -12,8 +12,9 @@ from typing import Any
 from ..bus import BusEvent
 from ..protocol.codec import Codec, CodecError, Values
 from ..protocol.database import PgnDatabase
+from .geometry import KNOT
 from .providers import MAGNETIC, TRUE, WIND_APPARENT, WIND_TRUE_BOAT, WIND_TRUE_NORTH
-from .world import KNOT, ZERO_CELSIUS, World
+from .world import ZERO_CELSIUS, World
 
 _VALID_SECONDS = 10
 _WIND_TRUE_WATER = 4

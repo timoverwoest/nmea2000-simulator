@@ -31,18 +31,12 @@ from ..protocol.transport import FAST_PACKET_MAX, FRAME_SIZE, PacketType
 from ..simulation import sensors
 from ..simulation.boat import generic_instruments
 from ..simulation.catalog import Category, Entry
+from ..simulation.geometry import KNOT, NAUTICAL_MILE, distance
 from ..simulation.performance import polar_table, upwind
 from ..simulation.polar import Polar
 from ..simulation.profiles import PROFILE_KEYS
 from ..simulation.simulator import Simulator
-from ..simulation.world import (
-    KNOT,
-    NAUTICAL_MILE,
-    ZERO_CELSIUS,
-    Scenario,
-    Steering,
-    distance,
-)
+from ..simulation.world import ZERO_CELSIUS, Scenario, Steering
 from ..simulation.yacht import Yacht, limits
 from ..store import Store
 from ..watchdog import MAX_CPU_PERCENT, Watchdog

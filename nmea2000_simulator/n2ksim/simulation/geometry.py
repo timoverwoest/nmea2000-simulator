@@ -4,8 +4,9 @@ from __future__ import annotations
 
 import math
 
-KNOT = 1852 / 3600
-METERS_PER_DEGREE = 60 * 1852
+NAUTICAL_MILE = 1852
+KNOT = NAUTICAL_MILE / 3600
+METERS_PER_DEGREE = 60 * NAUTICAL_MILE
 FULL_CIRCLE = 2 * math.pi
 
 

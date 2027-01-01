@@ -5,8 +5,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
+from .geometry import KNOT
 from .polar import Polar
-from .world import KNOT, World, best_angles, promised_speed
+from .world import World, best_angles, promised_speed
 
 # Without a polar diagram, the page shows these winds and angles.
 _WINDS = (6, 8, 10, 12, 14, 16, 20, 25)

@@ -13,8 +13,9 @@ from typing import Any
 
 import aiohttp
 
+from ..simulation.geometry import NAUTICAL_MILE, distance
 from ..simulation.tides import Tides, tidal_limits
-from ..simulation.world import NAUTICAL_MILE, ZERO_CELSIUS, World, distance
+from ..simulation.world import ZERO_CELSIUS, World
 from .source import SOURCE_ERRORS, Addresses, State, Status
 
 _LOGGER = logging.getLogger(__name__)

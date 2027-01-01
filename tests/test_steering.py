@@ -5,18 +5,18 @@ import math
 
 import pytest
 
-from n2ksim.simulation.geometry import angle_between, bearing, distance, move
-from n2ksim.simulation.pilot import ARRIVAL, Pilot
-from n2ksim.simulation.polar import Polar
-from n2ksim.simulation.providers import PROVIDERS
-from n2ksim.simulation.world import (
+from n2ksim.simulation.geometry import (
     KNOT,
     NAUTICAL_MILE,
-    Scenario,
-    Steering,
-    World,
-    best_angles,
+    angle_between,
+    bearing,
+    distance,
+    move,
 )
+from n2ksim.simulation.pilot import ARRIVAL, Pilot
+from n2ksim.simulation.polar import Polar
+from n2ksim.simulation.providers import PROVIDERS, cross_track_error
+from n2ksim.simulation.world import Scenario, Steering, World, best_angles
 
 
 def _start(steering, scenario=Scenario.SAILING, **changes):
@@ -174,3 +174,17 @@ def test_network_tells_about_the_waypoint():
 def test_short_way_around_the_world():
     assert distance(10, 179.9, 10, -179.9) == pytest.approx(21_900, rel=0.01)
     assert math.degrees(bearing(10, 179.9, 10, -179.9)) == pytest.approx(90)
+
+
+async def test_leg_begins_where_the_boat_is(application):
+    simulator = application.simulator
+    world = simulator.world
+    world.heading_variation = 0
+    world.latitude, world.longitude = move(*world.start, -5000, 0)
+    simulator.control({"steering": "waypoint"})
+    assert abs(cross_track_error(world)) < 1
+    world.step(0.1)
+    began = world.origin
+    world.latitude, world.longitude = move(*began, 500, 0)
+    simulator.control({"steering": "waypoint"})
+    assert world.origin == began

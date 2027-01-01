@@ -68,7 +68,7 @@ Bij **Verbindingen** stel je de gateway in. **Zoals aan boord** zet de standaard
 
 | Onderdeel | Stand op 2026-12-31 |
 | --- | --- |
-| Versie | 0.8.0 |
+| Versie | 0.8.1 |
 | Tests | 509 geslaagd op macOS en in de CI, ook over echte TCP- en UDP-verbindingen |
 | Webinterface | bekeken in de browser: breed en telefoon, licht en donker, Nederlands en Engels |
 | Belasting | gemeten op een Mac: ongeveer 4% van een processorkern met drie clients, 26% als twee clients de app overspoelen; op een Intel NUC met Home Assistant 7 tot 8% van een kern en 39 MB geheugen met alleen Signal K verbonden |

@@ -7,6 +7,7 @@ from collections.abc import Callable
 import contextlib
 import json
 import logging
+import os
 from pathlib import Path
 from typing import Any
 
@@ -67,5 +68,9 @@ class Store:
 
     def _write(self, text: str) -> None:
         temporary = self._path.with_suffix(".tmp")
-        temporary.write_text(text, encoding="utf-8")
+        with temporary.open("w", encoding="utf-8") as file:
+            file.write(text)
+            # On the disk before the old file goes: the power can fail at any moment.
+            file.flush()
+            os.fsync(file.fileno())
         temporary.replace(self._path)

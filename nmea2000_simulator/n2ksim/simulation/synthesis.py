@@ -15,7 +15,8 @@ import zlib
 
 from ..protocol.codec import Values
 from ..protocol.database import FieldDef, Group, Layout, PgnDatabase, PgnDef
-from .world import KNOT, ZERO_CELSIUS, World, clamp
+from .geometry import KNOT, clamp
+from .world import ZERO_CELSIUS, World
 
 OWN_MMSI = 244000100
 _EXAMPLE_PGN = 127250

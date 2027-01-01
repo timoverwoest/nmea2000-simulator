@@ -4,9 +4,10 @@ import math
 
 import pytest
 
+from n2ksim.simulation.geometry import KNOT
 from n2ksim.simulation.providers import PROVIDERS
 from n2ksim.simulation.tides import Tides, tidal_limits
-from n2ksim.simulation.world import KNOT, Scenario, World
+from n2ksim.simulation.world import Scenario, World
 
 STEP = 900
 KNOTS_EAST = (0.0, 2 * KNOT)

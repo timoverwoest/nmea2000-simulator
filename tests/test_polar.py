@@ -5,8 +5,9 @@ import math
 
 import pytest
 
+from n2ksim.simulation.geometry import KNOT
 from n2ksim.simulation.polar import Polar, PolarError
-from n2ksim.simulation.world import KNOT, Scenario, World
+from n2ksim.simulation.world import Scenario, World
 
 TABLE = "twa/tws;6;10;20\n0;0;0;0\n40;3;5;6\n90;5;7;9\n180;3;5;8\n"
 
