@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.14.2 - 2027-01-02
+
+- **Opgelost: de route verdween als je zenden uitzette.** De kaart toonde dan een rechte lijn naar het waypoint. Nu staat de
+  simulatie op pauze: de route, de dieptes, het weer en het getij blijven bewaard, en de app vraagt niets nieuws op. Zet je
+  zenden weer aan, dan vaart de boot meteen verder langs de route.
+- **Duidelijker:** kies je een ander waypoint terwijl zenden uit staat, dan meldt de pagina dat de route komt zodra je het
+  weer aanzet.
+
 ## 0.14.1 - 2027-01-02
 
 - **Opgelost: geen route naar een ver waypoint.** Vanaf ongeveer 185 zeemijl, afhankelijk van de richting, weigerde

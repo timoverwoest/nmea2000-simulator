@@ -50,6 +50,7 @@ const describeRoute = ({ route, controls }) => {
   const isWaypoint = controls.steering === "waypoint";
   if (!controls.avoid_shallows) return t("route_ignored");
   if (["moored", "anchored"].includes(controls.scenario)) return "";
+  if (route.paused) return t("route_paused");
   if (state === "nothing" && route.has_chart) return t("route_straight");
   if (state === "error" && route.has_chart) return t("route_retry");
   if (state !== "live") return t(`route_${state}`);

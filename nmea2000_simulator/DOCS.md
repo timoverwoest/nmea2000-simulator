@@ -511,8 +511,11 @@ Let op bij het vergelijken:
 ## Positie en live gegevens
 
 Vul bij **Positie en live gegevens** in waar de boot begint, of kies de plek op de [kaart](#de-kaart).
-Zolang **Zenden** aan staat, haalt de app de
-echte omstandigheden op die plek op:
+
+Zet je **Zenden** uit, dan staat de simulatie stil. De boot, het weer, het getij en de route blijven zoals ze zijn, en de
+app vraagt niets nieuws op. De echte schepen maken plaats voor de gesimuleerde, tot je zenden weer aanzet.
+
+Zolang **Zenden** aan staat, haalt de app de echte omstandigheden op de positie van de boot op:
 
 | Wat | Bron | Wanneer opnieuw |
 | --- | --- | --- |

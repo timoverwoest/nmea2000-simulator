@@ -353,7 +353,9 @@ const TEXTS = {
     chart_live: "The boat stops when the water ahead is too shallow.",
     route_waiting: "Looking at the depths…",
     route_off:
-      "The boat does not avoid land and shallow water: that needs sending and real surroundings.",
+      "The boat does not avoid land and shallow water: that needs the real surroundings.",
+    route_paused:
+      "The simulation pauses. The app looks at the depths and the route when you turn on sending.",
     route_nothing:
       "There is no depth chart or route for here. The boat can run into land.",
     route_error:
@@ -954,7 +956,9 @@ const TEXTS = {
     chart_live: "De boot stopt als het water vooruit te ondiep wordt.",
     route_waiting: "De dieptes worden bekeken…",
     route_off:
-      "De boot ontwijkt geen land en ondiep water: daarvoor moeten zenden en de echte omgeving aanstaan.",
+      "De boot ontwijkt geen land en ondiep water: daarvoor moet de echte omgeving aanstaan.",
+    route_paused:
+      "De simulatie staat stil. De app bekijkt de dieptes en de route zodra je zenden aanzet.",
     route_nothing:
       "Hier is geen dieptekaart of route. De boot kan op land varen.",
     route_error:

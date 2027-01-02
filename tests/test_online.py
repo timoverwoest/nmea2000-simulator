@@ -264,6 +264,27 @@ async def test_nothing_is_asked_while_sending_is_off(service, start):
     assert service.requests == []
 
 
+async def test_surroundings_stay_while_sending_is_off(service, start):
+    app = await start()
+    world = app.simulator.world
+    await until(lambda: world.sounding and world.conditions.wave_height)
+    await until(lambda: world.conditions.wind_speed and world.tides)
+    app.bus.sending = False
+    await asyncio.sleep(1.3)
+    before = len(service.requests)
+    assert world.sounding == 21.5
+    assert world.conditions.wind_speed
+    assert world.tides
+    # Somewhere else, nothing is known until the boat sends again.
+    world.place(54.5, 7.5)
+    await asyncio.sleep(1.3)
+    assert app.online.summary()["weather"]["state"] == "off"
+    assert world.sounding is None
+    assert len(service.requests) == before
+    app.bus.sending = True
+    await until(lambda: world.sounding and world.conditions.wind_speed)
+
+
 async def test_lake_without_tide_has_the_depth_of_the_chart(service, start):
     service.tide = tide(None, None, None)
     service.tide["hourly"]["sea_level_height_msl"] = [None] * 8760

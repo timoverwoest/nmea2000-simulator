@@ -79,13 +79,13 @@ class Surroundings:
     def __init__(
         self,
         world: World,
-        is_wanted: Callable[[], bool],
+        is_sending: Callable[[], bool],
         addresses: Addresses,
         clock: Callable[[], float],
     ) -> None:
         """Initialize without data."""
         self._world = world
-        self._is_wanted = is_wanted
+        self._is_sending = is_sending
         self._addresses = addresses
         self._clock = clock
         self._voyage: int | None = None
@@ -102,16 +102,21 @@ class Surroundings:
 
     async def update(self, session: aiohttp.ClientSession) -> None:
         """Ask every source which is due."""
+        world = self._world
         tasks = (self.weather, self.sea, self.tide, self.depth)
-        if not self._is_wanted():
+        is_sending, is_elsewhere = self._is_sending(), self._voyage != world.voyage
+        if not world.real_surroundings or (is_elsewhere and not is_sending):
             if self._voyage is not None:
                 self._voyage = None
-                self._world.forget_surroundings()
+                world.forget_surroundings()
                 for task in tasks:
                     task.reset(State.OFF)
             return
-        if self._voyage != self._world.voyage:
-            self._voyage = self._world.voyage
+        if not is_sending:
+            # The boat lies still: what is known here stays true for a while.
+            return
+        if is_elsewhere:
+            self._voyage = world.voyage
             for task in tasks:
                 task.reset(State.WAITING)
         await asyncio.gather(
@@ -152,7 +157,7 @@ class Surroundings:
             ) as answer:
                 answer.raise_for_status()
                 data = None if answer.status == 204 else await _read(answer)
-            if world.voyage != voyage or not self._is_wanted():
+            if world.voyage != voyage or not world.real_surroundings:
                 return
             found = use(data)
         except SOURCE_ERRORS as err:

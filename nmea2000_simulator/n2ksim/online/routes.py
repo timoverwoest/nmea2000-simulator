@@ -59,16 +59,18 @@ class RoutePlanner:
     def __init__(
         self,
         world: World,
-        is_wanted: Callable[[], bool],
+        is_sending: Callable[[], bool],
         addresses: Addresses,
         clock: Callable[[], float],
     ) -> None:
         """Initialize without a way."""
         self._world = world
-        self._is_wanted = is_wanted
+        self._is_sending = is_sending
         self._address = addresses.chart
         self._clock = clock
         self._key: tuple[Any, ...] | None = None
+        # After a pause, the wind and the tide can ask for another way.
+        self._again = False
         self._planned = 0.0
         self._place: Place = (0.0, 0.0)
         self._wind = 0.0
@@ -95,6 +97,13 @@ class RoutePlanner:
         here = (world.latitude, world.longitude)
         return {
             "state": self.status.state.value,
+            # Nothing is known yet, and that stays so until the boat sends.
+            "paused": self._is_on()
+            and not self._is_sending()
+            and (
+                self._key != self._wishes()
+                or self.status.state in {State.WAITING, State.ERROR}
+            ),
             "complete": way is None or way.complete,
             "places": places,
             "distance": sum(
@@ -124,11 +133,14 @@ class RoutePlanner:
         )
 
     def _is_on(self) -> bool:
-        return self._world.avoid_shallows and self._is_wanted()
+        return self._world.avoid_shallows and self._world.real_surroundings
+
+    def _is_working(self) -> bool:
+        return self._is_on() and self._is_sending()
 
     def _is_current(self) -> bool:
         """Return whether the user still wants what the planner is working on."""
-        return self._is_on() and self._key == self._wishes()
+        return self._is_working() and self._key == self._wishes()
 
     def _is_due(self) -> bool:
         world, now = self._world, self._clock()
@@ -139,7 +151,7 @@ class RoutePlanner:
             return True
         if now < self.status.retry_at:
             return False
-        if self.status.state is State.ERROR:
+        if self._again or self.status.state is State.ERROR:
             return True
         here = (world.latitude, world.longitude)
         if distance(*self._place, *here) > _REFRESH:
@@ -163,8 +175,13 @@ class RoutePlanner:
                 self._key = self._wide = self._near = self._barrier = None
                 world.follow(None, None)
             return
+        if not self._is_sending():
+            # The boat lies still, and keeps its way for later.
+            self._again = True
+            return
         if not self._is_due():
             return
+        self._again = False
         key = self._wishes()
         if key != self._key:
             self._key, self._barrier = key, None
@@ -179,7 +196,7 @@ class RoutePlanner:
             return
         if not self._is_current():
             # The user changed something in the meantime: once more.
-            self._key = None
+            self._again = True
             return
         world.follow(chart, way)
         is_ready = chart is not None and (
@@ -210,7 +227,7 @@ class RoutePlanner:
         now = world.clock()
 
         async def find(chart: Chart, end: Place) -> Way | None:
-            if not self._is_on():
+            if not self._is_working():
                 # Switched off in the meantime: no more work.
                 return None
             way = await asyncio.to_thread(find_way, chart, here, end, speeds, tides)
@@ -224,7 +241,7 @@ class RoutePlanner:
             way = await find(chart, goal)
             if way is not None and way.complete:
                 return chart, way
-        if not self._is_on():
+        if not self._is_working():
             return chart, None
         if self._is_current():
             # The rest can take a while, or fail: the boat already avoids what is near.

@@ -837,6 +837,40 @@ async def test_late_tide_and_a_stop_lead_to_another_plan(depths):
         assert depths.requests <= before + 1
 
 
+async def test_new_tide_after_a_long_pause_leads_to_another_plan(depths):
+    world = sailing((54.0, 8.17), 0, tide_use=TideUse.EXPECTED)
+    world.clock = lambda: 1e6
+    world.tides = tide_of(*[1] * 9)
+    planner = plan(world, depths)
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        first = world.way
+        await planner.update(session)
+        assert world.way is first
+        world.tides = Tides(1e6, 3600, [1] * 9, [(0, 0)] * 9, (0, 4))
+        await planner.update(session)
+        assert world.way is not None
+        assert world.way is not first
+
+
+async def test_error_is_no_news_during_a_pause(depths):
+    world, sending = sailing((54.0, 8.17), 0), True
+    planner = RoutePlanner(
+        world,
+        lambda: sending,
+        Addresses(chart=depths.address),
+        lambda: world.time,
+    )
+    depths.broken = True
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        summary = planner.summary()
+        assert (summary["state"], summary["paused"]) == ("error", False)
+        sending = False
+        await planner.update(session)
+        assert planner.summary()["paused"]
+
+
 async def test_user_who_ignores_the_depth_saves_the_work(depths):
     world = sailing((54.0, 8.17), 0)
     world.avoid_shallows = False
@@ -892,6 +926,77 @@ async def test_switching_off_during_a_plan_stops_the_work(depths, monkeypatch):
     assert not searches
     run(world, 4)
     assert world.lookout.halt is None
+
+
+async def test_way_survives_a_pause_without_sending(depths):
+    world, sending = sailing((54.0, 8.17), 0), True
+    planner = RoutePlanner(
+        world,
+        lambda: sending,
+        Addresses(chart=depths.address),
+        lambda: world.time,
+    )
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        way, requests = world.way, depths.requests
+        assert len(way.places) > 1
+        sending = False
+        await planner.update(session)
+        summary = planner.summary()
+        assert world.way is way
+        assert (summary["state"], summary["paused"]) == ("live", False)
+        # The wind and the tide can have changed: a new plan, from the charts it has.
+        sending = True
+        await planner.update(session)
+        assert world.way is not None
+        assert world.way is not way
+        assert depths.requests == requests
+        # A new waypoint has to wait.
+        sending = False
+        world.head_for(54.0, 8.4)
+        await planner.update(session)
+        assert planner.summary()["paused"]
+        assert depths.requests == requests
+        sending = True
+        await planner.update(session)
+        assert not planner.summary()["paused"]
+        assert world.way is not None
+        # Who ignores the depth during a pause needs no way.
+        sending = False
+        world.avoid_shallows = False
+        await planner.update(session)
+        assert world.way is None
+        assert not planner.summary()["paused"]
+
+
+async def test_pause_during_a_plan_keeps_the_old_way(depths, monkeypatch):
+    world, sending = sailing((54.0, 8.17), 0), True
+    planner = RoutePlanner(
+        world,
+        lambda: sending,
+        Addresses(chart=depths.address),
+        lambda: world.time,
+    )
+    fetch_all = routes.fetch
+
+    async def pause(*arguments):
+        nonlocal sending
+        sending = False
+        return await fetch_all(*arguments)
+
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        way = world.way
+        # Far enough for another plan, with another chart.
+        world.latitude += 0.05
+        with monkeypatch.context() as patch:
+            patch.setattr("n2ksim.online.routes.fetch", pause)
+            await planner.update(session)
+        assert world.way is way
+        sending = True
+        await planner.update(session)
+        assert world.way is not None
+        assert world.way is not way
 
 
 async def test_boat_at_rest_needs_no_chart(depths):

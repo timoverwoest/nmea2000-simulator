@@ -522,7 +522,9 @@ class World:
     @property
     def misses_tide(self) -> bool:
         """Return whether the boat counts on a tide which is not known yet."""
-        return self.tide_use is TideUse.EXPECTED and self.tides is None
+        return self.tide_use is TideUse.EXPECTED and (
+            self.tides is None or not self.tides.covers(self.clock())
+        )
 
     def level_ahead(self, meters: float) -> int:
         """Return the tide on which the boat counts when it has sailed so far.

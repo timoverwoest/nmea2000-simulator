@@ -20,7 +20,7 @@ _NAME = f"nmea2000-simulator/{__version__}"
 
 
 class Online:
-    """Follows the boat with live data, as long as it sends."""
+    """Follows the boat with live data, and pauses while it does not send."""
 
     def __init__(
         self,
@@ -37,12 +37,8 @@ class Online:
         self._enabled = addresses is not None
         places = addresses or Addresses()
         self.tiles = Tiles({"map": places.map, "seamark": places.seamark}, time)
-        self._surroundings = Surroundings(
-            world, lambda: is_sending() and world.real_surroundings, places, time
-        )
-        self.routes = RoutePlanner(
-            world, lambda: is_sending() and world.real_surroundings, places, time
-        )
+        self._surroundings = Surroundings(world, is_sending, places, time)
+        self.routes = RoutePlanner(world, is_sending, places, time)
         self._ais = AisReceiver(
             world,
             lambda: is_sending() and world.real_ais,
