@@ -262,6 +262,8 @@ telt daarbij ook de tijd van het kruisen mee. De stippellijn op de kaart toont d
   diep de ondiepste plek op de beste weg is, en hoeveel water je tekortkomt.
 - **Nauwkeurigheid:** de kaart heeft cellen van ongeveer 115 meter, en verder dan 5 zeemijl grotere. Smalle geulen,
   bruggen, sluizen en havens kunnen ontbreken. Van dichtbij rekent de app opnieuw met de fijne kaart.
+- **Lukt de kaart van de hele route niet,** dan vaart de boot recht op het waypoint af en ontwijkt hij alleen ondiep water
+  in de buurt. De pagina meldt dat, en de app probeert het opnieuw.
 - **Verder dan 500 zeemijl** zoekt de app geen route. De boot vaart dan recht op het waypoint af en wijkt uit waar dat
   kan.
 

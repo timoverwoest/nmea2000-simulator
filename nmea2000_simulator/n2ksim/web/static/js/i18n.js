@@ -358,6 +358,8 @@ const TEXTS = {
       "There is no depth chart or route for here. The boat can run into land.",
     route_error:
       "The depths can not be fetched now. The boat can run into land until that works.",
+    route_retry:
+      "Not all depths can be fetched now; the app tries again. Until then, the boat uses the depths it has.",
     shallow_water: "Shallow water",
     avoid_shallows: "Avoid land and shallow water",
     avoid_shallows_hint:
@@ -957,6 +959,8 @@ const TEXTS = {
       "Hier is geen dieptekaart of route. De boot kan op land varen.",
     route_error:
       "De dieptes zijn nu niet op te halen. De boot kan op land varen tot dat weer lukt.",
+    route_retry:
+      "Niet alle dieptes zijn nu op te halen; de app probeert het opnieuw. Tot dan gebruikt de boot de dieptes die er wel zijn.",
     shallow_water: "Ondiep water",
     avoid_shallows: "Land en ondiep water ontwijken",
     avoid_shallows_hint:

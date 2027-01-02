@@ -15,7 +15,16 @@ from aiohttp import web
 import pytest
 
 from n2ksim.online import routes
-from n2ksim.online.depths import MAX_CELLS, area_around, area_near, read_tiff
+from n2ksim.online.depths import (
+    CELLS_PER_DEGREE,
+    MAX_CELLS,
+    MAX_SOURCE_CELLS,
+    area_around,
+    area_near,
+    fetch,
+    parts,
+    read_tiff,
+)
 from n2ksim.online.routes import RoutePlanner
 from n2ksim.online.source import Addresses, State
 from n2ksim.simulation.chart import EDGE, NEVER, OPEN, SHALLOW, Area, Chart
@@ -87,6 +96,9 @@ class Depths:
     def __init__(self):
         self.requests = 0
         self.broken = False
+        # The real service refuses an area with more cells of the source.
+        self.limit = MAX_SOURCE_CELLS * 1.001
+        self.on_refusal = lambda: None
         # South, west, north and east of the land.
         self.land = (53.95, 8.05, 54.05, 8.1)
 
@@ -100,6 +112,9 @@ class Depths:
         ]
         columns, rows = map(int, re.findall(r"\d+", request.query["scaleSize"]))
         (south, north), (west, east) = edges
+        if (north - south) * (east - west) * CELLS_PER_DEGREE**2 > self.limit:
+            self.on_refusal()
+            return web.Response(status=500)
         area = Area(south, west, north, east, rows, columns)
         low, left, high, right = self.land
         values = [
@@ -269,6 +284,37 @@ def test_area_has_whole_cells_and_a_limit():
     assert sys.getsizeof(wide) < 200
 
 
+def test_small_area_stays_whole_and_parts_of_a_large_one_fit_together():
+    near = area_near(START, 5 * NAUTICAL_MILE)
+    (only,) = parts(near)
+    assert (only.rows, only.columns) == (near.rows, near.columns)
+    assert only.south == pytest.approx(near.south)
+    wide = area_around(50, -10, 60, 16)
+    bands = parts(wide)
+    assert len(bands) > 10
+    assert sum(band.rows for band in bands) == wide.rows
+    assert (bands[0].north, bands[-1].south) == pytest.approx((60, 50))
+    for upper, lower in pairwise(bands):
+        assert upper.south == lower.north
+    for band in [*bands, *parts(area_around(60, -60, 89, 40))]:
+        size = (band.north - band.south) * (band.east - band.west)
+        assert size * CELLS_PER_DEGREE**2 < MAX_SOURCE_CELLS * 1.001
+    for band in bands:
+        assert band.cell_height == pytest.approx(wide.cell_height)
+
+
+async def test_large_area_comes_in_parts_in_the_right_order(depths):
+    area = area_around(51, 1, 55, 11)
+    depths.land = (53.5, 2, 54.5, 4)
+    async with aiohttp.ClientSession() as session:
+        heights = await fetch(session, depths.address, area)
+    assert depths.requests == len(parts(area)) > 1
+    assert len(heights) == area.rows * area.columns
+    for place, height in {(54, 3): 5, (52, 3): -20, (54, 5): -20}.items():
+        row, column = area.cell(place)
+        assert heights[row * area.columns + column] == height
+
+
 # -- The boat ------------------------------------------------------------------
 
 
@@ -330,6 +376,109 @@ async def test_summary_and_errors(depths):
         world.steer(Steering.WAYPOINT)
         await planner.update(session)
         assert planner.summary()["state"] == "nothing"
+
+
+async def test_boat_finds_a_way_to_a_far_waypoint(depths):
+    world = sailing((56.5, 1.5), 0)
+    planner = plan(world, depths)
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+    summary = planner.summary()
+    assert (summary["state"], summary["complete"]) == ("live", True)
+    assert summary["distance"] > 200
+
+
+async def test_boat_avoids_what_is_near_when_the_whole_way_fails(depths):
+    world = sailing((54.0, 8.5), 0)
+    planner = plan(world, depths)
+    # Enough for the surroundings, not for the whole way.
+    depths.limit = 200_000
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        summary = planner.summary()
+        assert (summary["state"], summary["has_chart"]) == ("error", True)
+        assert world.way is None
+        assert world.chart.area.holds(START)
+        depths.limit = MAX_SOURCE_CELLS
+        world.time += 100
+        await planner.update(session)
+        assert planner.summary()["state"] == "live"
+        assert world.way is not None
+        # Outside the chart, it is of no use.
+        world.latitude += 5
+        assert not planner.summary()["has_chart"]
+
+
+async def test_change_after_an_error_does_not_wait(depths):
+    world = sailing((54.0, 8.5), 0)
+    planner = plan(world, depths)
+    depths.limit = 200_000
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        assert planner.summary()["state"] == "error"
+        world.head_for(54.0, 7.95)
+        await planner.update(session)
+        assert planner.summary()["state"] == "live"
+        assert world.way is not None
+
+
+async def test_boat_has_the_near_chart_while_the_rest_comes(depths, monkeypatch):
+    world = sailing((54.0, 8.5), 0)
+    planner = plan(world, depths)
+    fetch_all, seen = routes.fetch, []
+
+    async def watch(*arguments):
+        seen.append(world.chart is not None)
+        return await fetch_all(*arguments)
+
+    monkeypatch.setattr("n2ksim.online.routes.fetch", watch)
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        assert seen == [False, True]
+        # The depths stay the same when the yacht needs more water.
+        world.keel_clearance += 1
+        await planner.update(session)
+        assert planner.summary()["state"] == "live"
+        assert len(seen) == 2
+
+
+@pytest.mark.parametrize("fails", [True, False])
+async def test_switching_off_and_on_during_a_plan_starts_again(
+    depths, monkeypatch, fails
+):
+    world = sailing((54.0, 8.5), 0)
+    planner = plan(world, depths)
+    fetch_all = routes.fetch
+
+    async def switch_off(*arguments):
+        world.avoid_shallows = False
+        if fails:
+            raise TimeoutError
+        return await fetch_all(*arguments)
+
+    async with aiohttp.ClientSession() as session:
+        with monkeypatch.context() as patch:
+            patch.setattr("n2ksim.online.routes.fetch", switch_off)
+            await planner.update(session)
+        # On again, before the planner has seen that it was off.
+        world.avoid_shallows = True
+        world.time += 100
+        await planner.update(session)
+    assert planner.summary()["state"] == "live"
+    assert world.way is not None
+
+
+async def test_failure_for_an_old_place_does_not_delay_the_new_one(depths):
+    world = sailing((54.0, 8.5), 0)
+    planner = plan(world, depths)
+    depths.limit = 200_000
+    depths.on_refusal = lambda: world.place(54.3, 8.0)
+    async with aiohttp.ClientSession() as session:
+        await planner.update(session)
+        assert world.chart is None
+        depths.limit = MAX_SOURCE_CELLS
+        await planner.update(session)
+    assert world.chart.area.holds((54.3, 8.0))
 
 
 async def test_answer_for_an_old_waypoint_is_not_used(depths):

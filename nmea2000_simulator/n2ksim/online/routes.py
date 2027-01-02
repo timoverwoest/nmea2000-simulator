@@ -73,6 +73,8 @@ class RoutePlanner:
         self._place: Place = (0.0, 0.0)
         self._wind = 0.0
         self._wide: _Heights | None = None
+        # The voyage and the waypoint for which the wide chart was made.
+        self._wide_goal: tuple[int, Place] | None = None
         self._near: _Heights | None = None
         self._near_place: Place = (0.0, 0.0)
         # Why there is no way to the waypoint.
@@ -102,7 +104,7 @@ class RoutePlanner:
             "waiting": 0 if way is None else way.waiting / 3600,
             "barrier": self._barrier,
             # Without a way, the boat can still avoid what it sees on the chart.
-            "has_chart": world.chart is not None,
+            "has_chart": world.chart is not None and world.chart.area.holds(here),
         }
 
     def _wishes(self) -> tuple[Any, ...]:
@@ -124,11 +126,20 @@ class RoutePlanner:
     def _is_on(self) -> bool:
         return self._world.avoid_shallows and self._is_wanted()
 
+    def _is_current(self) -> bool:
+        """Return whether the user still wants what the planner is working on."""
+        return self._is_on() and self._key == self._wishes()
+
     def _is_due(self) -> bool:
         world, now = self._world, self._clock()
-        if now < self.status.retry_at or world.is_at_rest:
+        if world.is_at_rest:
             return False
-        if self._key != self._wishes() or self.status.state is State.ERROR:
+        if self._key != self._wishes():
+            # Something new does not have to wait for the next try.
+            return True
+        if now < self.status.retry_at:
+            return False
+        if self.status.state is State.ERROR:
             return True
         here = (world.latitude, world.longitude)
         if distance(*self._place, *here) > _REFRESH:
@@ -156,7 +167,7 @@ class RoutePlanner:
             return
         key = self._wishes()
         if key != self._key:
-            self._key, self._wide, self._barrier = key, None, None
+            self._key, self._barrier = key, None
             self.status.reset(State.WAITING)
             # The old chart is better than none, until the new one is there.
             world.follow(world.chart, None)
@@ -166,8 +177,9 @@ class RoutePlanner:
             _LOGGER.info("No chart: %s", err or type(err).__name__)
             self.status.fail()
             return
-        if key != self._wishes() or not self._is_on():
+        if not self._is_current():
             # The user changed something in the meantime: once more.
+            self._key = None
             return
         world.follow(chart, way)
         is_ready = chart is not None and (
@@ -214,6 +226,9 @@ class RoutePlanner:
                 return chart, way
         if not self._is_on():
             return chart, None
+        if self._is_current():
+            # The rest can take a while, or fail: the boat already avoids what is near.
+            world.follow(chart, world.way)
         wide = await self._whole_way(session, here, goal)
         if wide is None:
             return chart, None
@@ -271,7 +286,12 @@ class RoutePlanner:
     async def _whole_way(
         self, session: aiohttp.ClientSession, here: Place, goal: Place
     ) -> _Heights | None:
-        if self._wide is None or not self._wide[0].holds(here):
+        wanted = self._world.voyage, goal
+        if (
+            self._wide is None
+            or self._wide_goal != wanted
+            or not self._wide[0].holds(here)
+        ):
             margin = (
                 max(_MIN_MARGIN, _MARGIN * distance(*here, *goal)) / METERS_PER_DEGREE
             )
@@ -284,6 +304,7 @@ class RoutePlanner:
             if area is None:
                 return None
             self._wide = area, await fetch(session, self._address, area)
+            self._wide_goal = wanted
         return self._wide
 
 

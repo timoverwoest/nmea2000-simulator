@@ -7,6 +7,8 @@ form in which the service sends it, so that it needs no library for images.
 from __future__ import annotations
 
 from array import array
+import asyncio
+from dataclasses import replace
 import math
 import struct
 import sys
@@ -21,9 +23,13 @@ CELLS_PER_DEGREE = 960
 _LIMITS = (11.0, -70.5, 90.0, 43.0)
 # A larger area comes with larger cells.
 MAX_CELLS = 150_000
+# The service reads at most 25.6 million cells of the source for one answer (measured).
+MAX_SOURCE_CELLS = 20_000_000
 # The service fills an image up to whole tiles.
 _MAX_BYTES = 4_000_000
 _TIMEOUT = aiohttp.ClientTimeout(total=30)
+# For all parts of an area together.
+_TOTAL_SECONDS = 60
 _TYPES = {1: "B", 3: "H", 4: "I"}
 _FLOAT = 3
 
@@ -58,6 +64,36 @@ async def fetch(
     session: aiohttp.ClientSession, address: str, area: Area
 ) -> array[float]:
     """Return the height of the bottom in every cell, in meters."""
+    heights = array("f")
+    async with asyncio.timeout(_TOTAL_SECONDS):
+        for part in parts(area):
+            heights.extend(await _fetch_part(session, address, part))
+    return heights
+
+
+def parts(area: Area) -> list[Area]:
+    """Divide an area from north to south into parts which the service accepts."""
+    height, width = area.north - area.south, area.east - area.west
+    source = height * width * CELLS_PER_DEGREE**2
+    # The rows which fit in one part.
+    most = max(1, int(MAX_SOURCE_CELLS * area.rows / source))
+    count = math.ceil(area.rows / most)
+    rows = [area.rows * index // count for index in range(count + 1)]
+    edges = [area.north - height * row / area.rows for row in rows]
+    return [
+        replace(
+            area,
+            north=edges[index],
+            south=edges[index + 1],
+            rows=rows[index + 1] - rows[index],
+        )
+        for index in range(count)
+    ]
+
+
+async def _fetch_part(
+    session: aiohttp.ClientSession, address: str, area: Area
+) -> array[float]:
     # A bit inside the edges: a rounding error must not add a row.
     inside = 0.25 / CELLS_PER_DEGREE
     query = [

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.14.1 - 2027-01-02
+
+- **Opgelost: geen route naar een ver waypoint.** Vanaf ongeveer 185 zeemijl, afhankelijk van de richting, weigerde
+  EMODnet de dieptekaart, omdat het gebied te groot was. De app haalt een groot gebied nu in delen op.
+- **Opgelost: de boot lette dan nergens meer op.** Lukt de kaart van de hele route niet, dan ontwijkt de boot nu wel het
+  ondiepe water in de buurt. De pagina meldt dat, en de app probeert het opnieuw.
+- **Opgelost: wachten na een fout.** Na een mislukte poging reageerde de app soms pas na een kwartier op een ander waypoint.
+  Nu zoekt hij meteen opnieuw.
+
 ## 0.14.0 - 2027-01-01
 
 - **Startpositie kiezen op de kaart.** Kies op het tabblad **Kaart** het bootje en tik op de plek waar de boot begint. Vaart

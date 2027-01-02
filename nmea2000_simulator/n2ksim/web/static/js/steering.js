@@ -51,6 +51,7 @@ const describeRoute = ({ route, controls }) => {
   if (!controls.avoid_shallows) return t("route_ignored");
   if (["moored", "anchored"].includes(controls.scenario)) return "";
   if (state === "nothing" && route.has_chart) return t("route_straight");
+  if (state === "error" && route.has_chart) return t("route_retry");
   if (state !== "live") return t(`route_${state}`);
   if (!isWaypoint) return t("chart_live");
   const texts = [

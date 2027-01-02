@@ -91,7 +91,8 @@ Alles draait in één asyncio-proces. `application.py` maakt de onderdelen en ve
 - **Stoppen verandert de keuze van de gebruiker niet.** `World.scenario` is de wens en `World.activity` wat de boot doet.
 - **Twee dieptekaarten.** `online/routes.py` plant eerst het hele traject op een grove kaart en daarna de eerste vijf
   mijl op de fijne. Zo blijft het rekenen klein. Het zoeken draait in een eigen thread en rust langer dan het werkt,
-  anders grijpt de beveiliging tegen overbelasting in.
+  anders grijpt de beveiliging tegen overbelasting in. Een groot gebied haalt `depths.py` in stroken op, want EMODnet leest
+  per verzoek hooguit 25,6 miljoen cellen uit de bron (gemeten). Tot het hele traject er is, let de boot op de fijne kaart.
 - **De app haalt de kaart op, niet de browser.** Zo blijft de Content-Security-Policy dicht, blijft het adres van
   Home Assistant privé, en krijgt OpenStreetMap de herkenbare naam en de cache die het vraagt. De cache staat in
   het geheugen: hooguit 600 beelden.
